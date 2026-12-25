@@ -7,6 +7,7 @@
   "use strict";
 
   const DATA_URL = "./data/spot_radar_latest.json";
+  const FORWARD_TRACKER_URL = "./data/forward_tracker_summary.json";
   const SPOT_ROUND_TRIP_FEE = 0.003; // 0.20% Spot fee + 0.10% slippage buffer (matches scanner)
   const MAX_PORTFOLIO_HEAT_PCT = 3.0; // Recommended max open risk across simultaneous trades
   const STORAGE_KEY = "spot_radar_miniapp_prefs_v1";
@@ -25,6 +26,7 @@
     drawerTab: "calc", // "calc" | "details"
     calc: loadPrefs(),
     lastSparkId: 0,
+    forwardTracker: { status: "idle", data: null, error: null },
   };
 
   function loadPrefs() {
@@ -1617,6 +1619,363 @@
   }
 
   // ---------------------------------------------------------------------------
+  // Forward Tracker Live Performance Card (Read-Only, Isolated)
+  // ---------------------------------------------------------------------------
+
+  const FT_HTF_LABELS = {
+    WITH_1D: "مع 1D",
+    COUNTER_1D: "عكس 1D",
+  };
+
+  const FT_DEPTH_LABELS = {
+    COMPLETE_2PCT: "مكتملة (±2%)",
+    INCOMPLETE_2PCT: "ناقصة (<±2%)",
+  };
+
+  function fmtFtInt(val) {
+    return isFiniteNum(val) ? String(Math.trunc(val)) : "0";
+  }
+
+  function fmtFtPct(val) {
+    if (!isFiniteNum(val)) return "—";
+    return `${val.toFixed(1)}%`;
+  }
+
+  function fmtFtR(val, decimals = 2) {
+    if (!isFiniteNum(val)) return "—";
+    const sign = val > 0 ? "+" : "";
+    return `${sign}${val.toFixed(decimals)}R`;
+  }
+
+  function fmtFtPf(stats) {
+    if (stats?.profit_factor_infinite === true) return "∞";
+    if (isFiniteNum(stats?.profit_factor)) return stats.profit_factor.toFixed(2);
+    return "—";
+  }
+
+  function fmtFtDd(stats) {
+    if (!isFiniteNum(stats?.max_dd_r)) return "—";
+    const ddR = `${stats.max_dd_r.toFixed(2)}R`;
+    if (isFiniteNum(stats?.max_dd_pct)) {
+      return `${ddR} (${stats.max_dd_pct.toFixed(1)}%)`;
+    }
+    return ddR;
+  }
+
+  function fmtFtHours(val) {
+    if (!isFiniteNum(val)) return "—";
+    return `${val.toFixed(1)} س`;
+  }
+
+  function ftSignClass(val) {
+    if (!isFiniteNum(val) || val === 0) return "";
+    return val > 0 ? "is-pos" : "is-neg";
+  }
+
+  function buildFtSampleBadge(stats, cfg) {
+    const isWarn = stats?.small_sample_warning !== false;
+    const rawNote = typeof stats?.sample_note_ar === "string" ? stats.sample_note_ar.trim() : "";
+    let noteText = rawNote;
+    if (!noteText) {
+      const closed = isFiniteNum(stats?.closed) ? Math.trunc(stats.closed) : 0;
+      const minSample = isFiniteNum(cfg?.min_reliable_sample) ? Math.trunc(cfg.min_reliable_sample) : null;
+      if (isWarn) {
+        noteText =
+          minSample !== null
+            ? `عينة غير كافية للحكم النهائي (${closed}/${minSample} صفقة مغلقة)`
+            : `عينة غير كافية للحكم النهائي (${closed} صفقة مغلقة)`;
+      } else {
+        noteText = `عينة كافية مبدئياً (${closed} صفقة مغلقة)`;
+      }
+    }
+    return `
+      <div class="ft-sample-badge ${isWarn ? "is-warn" : "is-ok"}">
+        <span aria-hidden="true">${isWarn ? "⚠️" : "✓"}</span>
+        <span>${esc(noteText)}</span>
+      </div>
+    `;
+  }
+
+  function buildFtCountersHtml(stats) {
+    return `
+      <div class="ft-counters">
+        <span class="ft-counter-chip">مغلقة <strong>${esc(fmtFtInt(stats?.closed))}</strong></span>
+        <span class="ft-counter-chip">مفتوحة <strong>${esc(fmtFtInt(stats?.open))}</strong></span>
+        <span class="ft-counter-chip">معلّقة <strong>${esc(fmtFtInt(stats?.pending))}</strong></span>
+        <span class="ft-counter-chip">غير منفّذة <strong>${esc(fmtFtInt(stats?.unfilled))}</strong></span>
+        <span class="ft-counter-chip">الإجمالي <strong>${esc(fmtFtInt(stats?.total_signals))}</strong></span>
+      </div>
+    `;
+  }
+
+  function buildFtMetricsHtml(stats, emptyText) {
+    const closedCount = isFiniteNum(stats?.closed) ? Math.trunc(stats.closed) : 0;
+    const emptyBanner =
+      closedCount === 0
+        ? `<div class="ft-empty-note">${esc(emptyText)}</div>`
+        : "";
+
+    const wrText = fmtFtPct(stats?.win_rate_pct);
+    const expText = fmtFtR(stats?.expectancy_r, 2);
+    const expCls = ftSignClass(stats?.expectancy_r);
+    const pfText = fmtFtPf(stats);
+    const ddText = fmtFtDd(stats);
+    const totalRText = fmtFtR(stats?.total_r, 2);
+    const totalRCls = ftSignClass(stats?.total_r);
+    const conflictsText = isFiniteNum(stats?.conflicts) ? String(Math.trunc(stats.conflicts)) : "—";
+    const avgDurText = fmtFtHours(stats?.avg_duration_hours);
+
+    return `
+      ${emptyBanner}
+      <div class="ft-kpi-grid">
+        <div class="ft-kpi-box">
+          <span class="ft-kpi-label"><span class="ltr">Win Rate</span></span>
+          <span class="ft-kpi-val ltr">${esc(wrText)}</span>
+        </div>
+        <div class="ft-kpi-box">
+          <span class="ft-kpi-label"><span class="ltr">Expectancy</span></span>
+          <span class="ft-kpi-val ltr ${expCls}">${esc(expText)}</span>
+        </div>
+        <div class="ft-kpi-box">
+          <span class="ft-kpi-label"><span class="ltr">Profit Factor</span></span>
+          <span class="ft-kpi-val ltr">${esc(pfText)}</span>
+        </div>
+        <div class="ft-kpi-box">
+          <span class="ft-kpi-label"><span class="ltr">Max DD</span></span>
+          <span class="ft-kpi-val ltr">${esc(ddText)}</span>
+        </div>
+      </div>
+      <div class="ft-sub-strip">
+        <div class="ft-sub-cell">
+          <span class="ft-sub-label">إجمالي <span class="ltr">R</span></span>
+          <span class="ft-sub-val ltr ${totalRCls}">${esc(totalRText)}</span>
+        </div>
+        <div class="ft-sub-cell">
+          <span class="ft-sub-label">التعارضات</span>
+          <span class="ft-sub-val ltr">${esc(conflictsText)}</span>
+        </div>
+        <div class="ft-sub-cell">
+          <span class="ft-sub-label">متوسط المدة</span>
+          <span class="ft-sub-val">${esc(avgDurText)}</span>
+        </div>
+      </div>
+    `;
+  }
+
+  function buildFtBreakdownGroup(title, groupObj, labelResolver) {
+    if (!groupObj || typeof groupObj !== "object") return "";
+    const entries = Object.entries(groupObj);
+    if (!entries.length) return "";
+
+    const rowsHtml = entries
+      .map(([key, row]) => {
+        const label = labelResolver(key);
+        const closed = isFiniteNum(row?.closed) ? Math.trunc(row.closed) : 0;
+        const total = isFiniteNum(row?.total_signals) ? Math.trunc(row.total_signals) : 0;
+        const warnMark = row?.small_sample_warning === true ? '<span title="عينة صغيرة" aria-label="عينة صغيرة">⚠️</span>' : "";
+        const wr = fmtFtPct(row?.win_rate_pct);
+        const exp = fmtFtR(row?.expectancy_r, 2);
+        const expCls = ftSignClass(row?.expectancy_r);
+        const pf = fmtFtPf(row);
+
+        return `
+          <div class="ft-bd-row">
+            <span class="ft-bd-name">${warnMark}<span>${esc(label)}</span></span>
+            <span class="ft-bd-metrics ltr">
+              <span>N ${esc(closed)}/${esc(total)}</span>
+              <span>WR ${esc(wr)}</span>
+              <span class="${expCls}">${esc(exp)}</span>
+              <span>PF ${esc(pf)}</span>
+            </span>
+          </div>
+        `;
+      })
+      .join("");
+
+    return `
+      <div class="ft-bd-group">
+        <div class="ft-bd-title">${esc(title)}</div>
+        ${rowsHtml}
+      </div>
+    `;
+  }
+
+  function buildFtLiveBreakdownsHtml(breakdowns, liveStats) {
+    const hasActivity =
+      (isFiniteNum(liveStats?.total_signals) && liveStats.total_signals > 0) ||
+      (isFiniteNum(liveStats?.closed) && liveStats.closed > 0);
+
+    if (!breakdowns || typeof breakdowns !== "object" || !hasActivity) {
+      return `
+        <details class="ft-details">
+          <summary>
+            <span>تفاصيل الأداء</span>
+            <span class="ft-details-chevron" aria-hidden="true">▾</span>
+          </summary>
+          <div class="ft-details-body">
+            <div class="ft-empty-note" style="margin-top: 8px;">لا توجد بيانات تفصيلية بعد — ستظهر التقسيمات تلقائياً عند تسجيل أولى فرص BUY_STAGED.</div>
+          </div>
+        </details>
+      `;
+    }
+
+    const groupsHtml = [
+      buildFtBreakdownGroup("حسب النموذج", breakdowns.by_setup, (k) => SETUP_MAP[k] || k),
+      buildFtBreakdownGroup("حسب البوابة", breakdowns.by_gate, (k) => GATE_MAP[k]?.label || k),
+      buildFtBreakdownGroup("توافق اليومي (1D)", breakdowns.by_htf, (k) => FT_HTF_LABELS[k] || k),
+      buildFtBreakdownGroup("تغطية الدفتر ±2%", breakdowns.by_depth_coverage, (k) => FT_DEPTH_LABELS[k] || k),
+    ]
+      .filter(Boolean)
+      .join("");
+
+    return `
+      <details class="ft-details">
+        <summary>
+          <span>تفاصيل الأداء (النموذج · البوابة · 1D · ±2%)</span>
+          <span class="ft-details-chevron" aria-hidden="true">▾</span>
+        </summary>
+        <div class="ft-details-body">
+          ${groupsHtml || '<div class="ft-empty-note" style="margin-top: 8px;">لا توجد تقسيمات متاحة حالياً.</div>'}
+        </div>
+      </details>
+    `;
+  }
+
+  function buildFtShadowSectionHtml(shadowStats, cfg) {
+    if (!shadowStats || typeof shadowStats !== "object") return "";
+    const closedCount = isFiniteNum(shadowStats.closed) ? Math.trunc(shadowStats.closed) : 0;
+    const totalCount = isFiniteNum(shadowStats.total_signals) ? Math.trunc(shadowStats.total_signals) : 0;
+    return `
+      <details class="ft-details ft-shadow-details">
+        <summary>
+          <span>مراقبة صامتة — ليست توصية دخول (مدمج <span class="ltr num">1.70–1.99</span>)</span>
+          <span class="ft-shadow-pill ltr">${esc(closedCount)}/${esc(totalCount)}</span>
+          <span class="ft-details-chevron" aria-hidden="true">▾</span>
+        </summary>
+        <div class="ft-details-body" style="padding-top: 8px;">
+          ${buildFtSampleBadge(shadowStats, cfg)}
+          ${buildFtCountersHtml(shadowStats)}
+          ${buildFtMetricsHtml(
+            shadowStats,
+            "لم تُغلق صفقات في مسار المراقبة الصامتة بعد — هذا المسار للقياس البحثي فقط ولا يُفعّل توصية دخول."
+          )}
+        </div>
+      </details>
+    `;
+  }
+
+  function buildFtFooterMetaHtml(cfg) {
+    if (!cfg || typeof cfg !== "object") return "";
+    const parts = [];
+    if (isFiniteNum(cfg.fee_round_trip_pct)) {
+      parts.push(
+        `<span>عمولة/انزلاق محسوب: <span class="ltr num">${esc(cfg.fee_round_trip_pct.toFixed(2))}%</span></span>`
+      );
+    }
+    if (isFiniteNum(cfg.entry_expiry_bars)) {
+      parts.push(
+        `<span>صلاحية الدخول: <span class="ltr num">${esc(Math.trunc(cfg.entry_expiry_bars))}</span> شموع</span>`
+      );
+    }
+    if (isFiniteNum(cfg.max_hold_bars)) {
+      parts.push(
+        `<span>السقف الزمني: <span class="ltr num">${esc(Math.trunc(cfg.max_hold_bars))}</span> شمعة</span>`
+      );
+    }
+    if (!parts.length) return "";
+    return `<div class="ft-footer-meta">${parts.join('<span aria-hidden="true">·</span>')}</div>`;
+  }
+
+  function buildForwardTrackerHtml(trackerState) {
+    if (!trackerState || trackerState.status === "idle" || trackerState.status === "loading") {
+      return `
+        <div class="ft-header">
+          <div class="ft-title-group">
+            <h2 class="ft-title">الأداء الحي <span class="ltr">(Forward Tracker)</span></h2>
+            <span class="ft-subtitle">الأداء الفعلي للرادار</span>
+          </div>
+        </div>
+        <div class="ft-empty-note">جارٍ تحميل سجل الأداء الحي…</div>
+      `;
+    }
+
+    if (trackerState.status === "error" || !trackerState.data) {
+      return `
+        <div class="ft-header">
+          <div class="ft-title-group">
+            <h2 class="ft-title">الأداء الحي <span class="ltr">(Forward Tracker)</span></h2>
+            <span class="ft-subtitle">الأداء الفعلي للرادار</span>
+          </div>
+        </div>
+        <div class="ft-empty-note">لا تتوفر بيانات سجل الأداء الحي بعد</div>
+      `;
+    }
+
+    const data = trackerState.data;
+    const cfg = data.config || {};
+    const byTrack = data.by_track || {};
+    const live = byTrack.LIVE_BUY_STAGED || {};
+    const shadow = byTrack.SHADOW_RR_170_199 || null;
+    const updatedHm = formatEetHm(data.updated_at_utc);
+    const tfLabel = typeof cfg.timeframe === "string" && cfg.timeframe.trim() ? cfg.timeframe.trim() : "4H";
+
+    return `
+      <div class="ft-header">
+        <div class="ft-title-group">
+          <h2 class="ft-title">الأداء الفعلي للرادار</h2>
+          <span class="ft-subtitle"><span class="ltr">Forward Tracker · ${esc(tfLabel)} · LIVE_BUY_STAGED</span></span>
+        </div>
+        ${
+          updatedHm
+            ? `<span class="ft-updated">تحديث <span class="ltr num">${esc(updatedHm)}</span></span>`
+            : ""
+        }
+      </div>
+      ${buildFtSampleBadge(live, cfg)}
+      ${buildFtCountersHtml(live)}
+      ${buildFtMetricsHtml(
+        live,
+        "لم تُغلق صفقات بعد — ستظهر الإحصائيات تلقائياً بعد أول فرص BUY_STAGED"
+      )}
+      ${buildFtLiveBreakdownsHtml(data.live_breakdowns, live)}
+      ${buildFtShadowSectionHtml(shadow, cfg)}
+      ${buildFtFooterMetaHtml(cfg)}
+    `;
+  }
+
+  function renderForwardTracker() {
+    const el = document.getElementById("forwardTrackerCard");
+    if (!el) return;
+    el.innerHTML = buildForwardTrackerHtml(state.forwardTracker);
+  }
+
+  async function loadForwardTracker() {
+    if (state.forwardTracker.status === "idle") {
+      state.forwardTracker = { status: "loading", data: null, error: null };
+      renderForwardTracker();
+    }
+    try {
+      const url = `${FORWARD_TRACKER_URL}?_=${Date.now()}`;
+      const res = await fetch(url, { cache: "no-store" });
+      if (!res.ok) {
+        throw new Error(`HTTP ${res.status}`);
+      }
+      const data = await res.json();
+      if (!data || typeof data !== "object" || !data.by_track || typeof data.by_track !== "object") {
+        throw new Error("invalid forward tracker summary schema");
+      }
+      state.forwardTracker = { status: "ok", data, error: null };
+    } catch (err) {
+      state.forwardTracker = {
+        status: "error",
+        data: null,
+        error: err?.message || String(err),
+      };
+    }
+    renderForwardTracker();
+  }
+
+  // ---------------------------------------------------------------------------
   // Data Loading & Demo Preview Fallback
   // ---------------------------------------------------------------------------
 
@@ -1644,6 +2003,7 @@
     renderWeather(payload);
     renderCandidates(payload);
     renderRadar(payload);
+    renderForwardTracker();
     renderFooter(payload);
     showView("main");
   }
@@ -1889,14 +2249,17 @@
     document.getElementById("refreshBtn").addEventListener("click", () => {
       haptic("light");
       loadRadarData({ spin: true });
+      loadForwardTracker();
     });
     document.getElementById("errorRetryBtn").addEventListener("click", () => {
       haptic("light");
       loadRadarData({ spin: true });
+      loadForwardTracker();
     });
     document.getElementById("retryLiveBtn").addEventListener("click", () => {
       haptic("light");
       loadRadarData({ spin: true });
+      loadForwardTracker();
     });
     document.getElementById("loadDemoBtn").addEventListener("click", () => {
       haptic("medium");
@@ -1950,6 +2313,7 @@
     initTelegram();
     bindEvents();
     loadRadarData();
+    loadForwardTracker();
   }
 
   if (document.readyState === "loading") {

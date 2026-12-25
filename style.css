@@ -2087,6 +2087,339 @@ button {
   background: var(--surface-3);
 }
 
+/* ==========================================================================
+   Forward Tracker Live Performance Card (Read-Only, Mobile RTL)
+   ========================================================================== */
+
+.ft-card {
+  background: var(--surface-1);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--r-lg);
+  padding: 13px;
+  box-shadow: var(--shadow-card);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.ft-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.ft-title-group {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.ft-title {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--tg-text);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.ft-subtitle {
+  font-size: 11px;
+  color: var(--tg-hint);
+}
+
+.ft-updated {
+  font-size: 10.5px;
+  color: var(--tg-hint);
+  background: var(--surface-2);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--r-pill);
+  padding: 3px 8px;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.ft-sample-badge {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11.5px;
+  font-weight: 600;
+  padding: 6px 9px;
+  border-radius: var(--r-sm);
+  border: 1px solid var(--border-subtle);
+  line-height: 1.4;
+}
+
+.ft-sample-badge.is-warn {
+  background: var(--warn-bg);
+  color: var(--warn-text);
+  border-color: rgba(234, 179, 73, 0.28);
+}
+
+.ft-sample-badge.is-ok {
+  background: var(--bull-bg);
+  color: var(--bull-text);
+  border-color: rgba(46, 204, 139, 0.28);
+}
+
+.ft-counters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.ft-counter-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 8px;
+  border-radius: var(--r-pill);
+  background: var(--surface-2);
+  border: 1px solid var(--border-subtle);
+  font-size: 11px;
+  color: var(--tg-hint);
+}
+
+.ft-counter-chip strong {
+  color: var(--tg-text);
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+}
+
+.ft-empty-note {
+  padding: 9px 10px;
+  border-radius: var(--r-md);
+  background: var(--surface-2);
+  border: 1px solid var(--border-subtle);
+  color: var(--tg-hint);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.ft-kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 7px;
+}
+
+.ft-kpi-box {
+  background: var(--surface-2);
+  border: 1px solid var(--border-subtle);
+  border-radius: 10px;
+  padding: 8px 9px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.ft-kpi-label {
+  font-size: 10.5px;
+  color: var(--tg-hint);
+}
+
+.ft-kpi-val {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 13.5px;
+  font-weight: 700;
+  color: var(--tg-text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ft-kpi-val.is-pos {
+  color: var(--bull-text);
+}
+
+.ft-kpi-val.is-neg {
+  color: var(--bear-text);
+}
+
+.ft-kpi-sub {
+  font-size: 10px;
+  color: var(--tg-hint);
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.ft-sub-strip {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.ft-sub-cell {
+  background: var(--surface-2);
+  border: 1px solid var(--border-subtle);
+  border-radius: 9px;
+  padding: 6px 7px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.ft-sub-label {
+  font-size: 10px;
+  color: var(--tg-hint);
+}
+
+.ft-sub-val {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--tg-text);
+}
+
+.ft-sub-val.is-pos {
+  color: var(--bull-text);
+}
+
+.ft-sub-val.is-neg {
+  color: var(--bear-text);
+}
+
+.ft-details {
+  background: var(--surface-2);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--r-md);
+  overflow: hidden;
+}
+
+.ft-details > summary {
+  list-style: none;
+  cursor: pointer;
+  padding: 9px 10px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--tg-text);
+  user-select: none;
+}
+
+.ft-details > summary::-webkit-details-marker {
+  display: none;
+}
+
+.ft-details-chevron {
+  font-size: 11px;
+  color: var(--tg-hint);
+  transition: transform 0.18s ease;
+  flex-shrink: 0;
+}
+
+.ft-details[open] > summary .ft-details-chevron {
+  transform: rotate(180deg);
+}
+
+.ft-details-body {
+  padding: 0 10px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  border-top: 1px solid var(--border-subtle);
+}
+
+.ft-bd-group {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding-top: 8px;
+}
+
+.ft-bd-title {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--accent-text);
+}
+
+.ft-bd-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 8px;
+  border-radius: 8px;
+  background: var(--surface-1);
+  border: 1px solid var(--border-subtle);
+  font-size: 11.5px;
+}
+
+.ft-bd-name {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  color: var(--tg-text);
+  font-weight: 600;
+}
+
+.ft-bd-metrics {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex-shrink: 0;
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 11px;
+  color: var(--tg-hint);
+}
+
+.ft-bd-metrics .is-pos {
+  color: var(--bull-text);
+  font-weight: 600;
+}
+
+.ft-bd-metrics .is-neg {
+  color: var(--bear-text);
+  font-weight: 600;
+}
+
+/* Visually distinct Silent Shadow Track (never mixed with LIVE_BUY_STAGED) */
+.ft-shadow-details {
+  background: color-mix(in srgb, var(--surface-2) 72%, var(--surface-0) 28%);
+  border: 1px dashed var(--border-strong);
+}
+
+.ft-shadow-details > summary {
+  color: var(--tg-hint);
+}
+
+.ft-shadow-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 10px;
+  font-weight: 700;
+  padding: 2px 7px;
+  border-radius: var(--r-pill);
+  background: var(--surface-3);
+  color: var(--tg-hint);
+  border: 1px solid var(--border-subtle);
+}
+
+.ft-footer-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  padding-top: 6px;
+  border-top: 1px solid var(--border-subtle);
+  font-size: 10.5px;
+  color: var(--tg-hint);
+}
+
 /* Responsive tweaks for very narrow phones (320px-360px) */
 @media (max-width: 370px) {
   .weather-metrics {
@@ -2102,6 +2435,10 @@ button {
   }
 
   .checks-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .ft-sub-strip {
     grid-template-columns: 1fr;
   }
 }
