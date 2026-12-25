@@ -2394,6 +2394,34 @@ button {
 
 .ft-shadow-details > summary {
   color: var(--tg-hint);
+  align-items: center;
+}
+
+.ft-shadow-title-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.ft-shadow-main-title {
+  color: var(--tg-hint);
+  line-height: 1.35;
+}
+
+.ft-shadow-sub {
+  font-size: 10.5px;
+  font-weight: 500;
+  color: var(--tg-hint);
+  opacity: 0.9;
+  white-space: nowrap;
+}
+
+.ft-shadow-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
 }
 
 .ft-shadow-pill {
@@ -2409,15 +2437,45 @@ button {
   border: 1px solid var(--border-subtle);
 }
 
+.ft-shadow-details .ft-counters {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 5px;
+}
+
+.ft-shadow-details .ft-counter-chip {
+  justify-content: space-between;
+  padding: 4px 7px;
+  font-size: 10.5px;
+  min-width: 0;
+}
+
+.ft-shadow-details .ft-counter-chip:last-child {
+  grid-column: span 2;
+}
+
 .ft-footer-meta {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 6px 10px;
-  padding-top: 6px;
+  gap: 5px 6px;
+  padding-top: 7px;
   border-top: 1px solid var(--border-subtle);
   font-size: 10.5px;
   color: var(--tg-hint);
+}
+
+.ft-footer-item {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  flex: 1 1 auto;
+  padding: 3px 7px;
+  border-radius: var(--r-sm);
+  background: var(--surface-2);
+  border: 1px solid var(--border-subtle);
+  white-space: nowrap;
 }
 
 /* Responsive tweaks for very narrow phones (320px-360px) */

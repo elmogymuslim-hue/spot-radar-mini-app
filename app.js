@@ -1756,7 +1756,7 @@
         </div>
         <div class="ft-sub-cell">
           <span class="ft-sub-label">متوسط المدة</span>
-          <span class="ft-sub-val">${esc(avgDurText)}</span>
+          <span class="ft-sub-val ltr">${esc(avgDurText)}</span>
         </div>
       </div>
     `;
@@ -1848,9 +1848,14 @@
     return `
       <details class="ft-details ft-shadow-details">
         <summary>
-          <span>مراقبة صامتة — ليست توصية دخول (مدمج <span class="ltr num">1.70–1.99</span>)</span>
-          <span class="ft-shadow-pill ltr">${esc(closedCount)}/${esc(totalCount)}</span>
-          <span class="ft-details-chevron" aria-hidden="true">▾</span>
+          <span class="ft-shadow-title-wrap">
+            <span class="ft-shadow-main-title">مراقبة صامتة — ليست توصية دخول</span>
+            <span class="ft-shadow-sub">مدمج <span class="ltr num">1.70–1.99</span></span>
+          </span>
+          <span class="ft-shadow-meta">
+            <span class="ft-shadow-pill ltr">${esc(closedCount)}/${esc(totalCount)}</span>
+            <span class="ft-details-chevron" aria-hidden="true">▾</span>
+          </span>
         </summary>
         <div class="ft-details-body" style="padding-top: 8px;">
           ${buildFtSampleBadge(shadowStats, cfg)}
@@ -1869,21 +1874,21 @@
     const parts = [];
     if (isFiniteNum(cfg.fee_round_trip_pct)) {
       parts.push(
-        `<span>عمولة/انزلاق محسوب: <span class="ltr num">${esc(cfg.fee_round_trip_pct.toFixed(2))}%</span></span>`
+        `<span class="ft-footer-item">عمولة/انزلاق محسوب: <span class="ltr num">${esc(cfg.fee_round_trip_pct.toFixed(2))}%</span></span>`
       );
     }
     if (isFiniteNum(cfg.entry_expiry_bars)) {
       parts.push(
-        `<span>صلاحية الدخول: <span class="ltr num">${esc(Math.trunc(cfg.entry_expiry_bars))}</span> شموع</span>`
+        `<span class="ft-footer-item">صلاحية الدخول: <span class="ltr num">${esc(Math.trunc(cfg.entry_expiry_bars))}</span> شموع</span>`
       );
     }
     if (isFiniteNum(cfg.max_hold_bars)) {
       parts.push(
-        `<span>السقف الزمني: <span class="ltr num">${esc(Math.trunc(cfg.max_hold_bars))}</span> شمعة</span>`
+        `<span class="ft-footer-item">السقف الزمني: <span class="ltr num">${esc(Math.trunc(cfg.max_hold_bars))}</span> شمعة</span>`
       );
     }
     if (!parts.length) return "";
-    return `<div class="ft-footer-meta">${parts.join('<span aria-hidden="true">·</span>')}</div>`;
+    return `<div class="ft-footer-meta">${parts.join("")}</div>`;
   }
 
   function buildForwardTrackerHtml(trackerState) {
