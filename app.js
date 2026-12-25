@@ -7,7 +7,8 @@
   "use strict";
 
   const DATA_URL = "./data/spot_radar_latest.json";
-  const SPOT_ROUND_TRIP_FEE = 0.002; // 0.1% buy + 0.1% sell (matches scanner)
+  const SPOT_ROUND_TRIP_FEE = 0.003; // 0.20% Spot fee + 0.10% slippage buffer (matches scanner)
+  const MAX_PORTFOLIO_HEAT_PCT = 3.0; // Recommended max open risk across simultaneous trades
   const STORAGE_KEY = "spot_radar_miniapp_prefs_v1";
 
   // ---------------------------------------------------------------------------
@@ -37,6 +38,7 @@
       entryBasis: "mid", // "mid" | "high" | "low" | "live"
       t1ExitNormal: 50,
       t1ExitCounter: 70,
+      maxPositionPct: 25, // Max single-coin allocation cap (25%–30% recommended)
       clampToBalance: true,
     };
     try {
@@ -244,16 +246,29 @@
     if (!isoStr) return "";
     const dt = new Date(isoStr);
     if (Number.isNaN(dt.getTime())) return "";
-    // Fixed EET = UTC+2 (matches scanner's datetime offset)
-    const eetMs = dt.getTime() + 2 * 3600 * 1000;
-    const eet = new Date(eetMs);
-    const hh = String(eet.getUTCHours()).padStart(2, "0");
-    const mm = String(eet.getUTCMinutes()).padStart(2, "0");
-    return `${hh}:${mm} EET`;
+    try {
+      const parts = new Intl.DateTimeFormat("en-GB", {
+        timeZone: "Africa/Cairo",
+        hour: "2-digit",
+        minute: "2-digit",
+        hour12: false,
+        timeZoneName: "short",
+      }).formatToParts(dt);
+      const hh = parts.find((p) => p.type === "hour")?.value || "00";
+      const mm = parts.find((p) => p.type === "minute")?.value || "00";
+      const tz = parts.find((p) => p.type === "timeZoneName")?.value || "EET";
+      return `${hh}:${mm} ${tz}`;
+    } catch {
+      const eetMs = dt.getTime() + 2 * 3600 * 1000;
+      const eet = new Date(eetMs);
+      const hh = String(eet.getUTCHours()).padStart(2, "0");
+      const mm = String(eet.getUTCMinutes()).padStart(2, "0");
+      return `${hh}:${mm} EET`;
+    }
   }
 
   // ---------------------------------------------------------------------------
-  // Domain Labels (matched to src/spot_universe_scanner.py v1.3.0)
+  // Domain Labels (matched to src/spot_universe_scanner.py v1.4.0)
   // ---------------------------------------------------------------------------
 
   const GATE_MAP = {
@@ -325,19 +340,19 @@
 
   function isChasing(c, minRr) {
     const plan = c?.plan || {};
-    const liveRr = plan.live_rr_net;
-    if (!plan.price_above_entry || liveRr === null || liveRr === undefined) return false;
-    return Number(liveRr) < Number(minRr || 2.2) || Number(liveRr) < toNum(plan.rr_net) - 0.35;
+    const liveRrBlend = plan.live_rr_blended_net ?? plan.live_rr_net;
+    if (!plan.price_above_entry || liveRrBlend === null || liveRrBlend === undefined) return false;
+    return Number(liveRrBlend) < Number(minRr || 1.75) || Number(liveRrBlend) < toNum(plan.rr_blended_net) - 0.30;
   }
 
   function getOrderedCandidates(payload) {
     const cands = Array.isArray(payload?.candidates) ? payload.candidates : [];
     const primarySym = payload?.decision?.primary_symbol;
-    if (!primarySym) return cands.slice(0, 6);
+    if (!primarySym) return cands.slice(0, 8);
     const primary = cands.find((c) => c.symbol === primarySym);
-    if (!primary) return cands.slice(0, 6);
+    if (!primary) return cands.slice(0, 8);
     const rest = cands.filter((c) => c.symbol !== primarySym);
-    return [primary, ...rest].slice(0, 6);
+    return [primary, ...rest].slice(0, 8);
   }
 
   // ---------------------------------------------------------------------------
@@ -539,7 +554,7 @@
     const rejectedEl = document.getElementById("rejectedSection");
     const meta = payload.meta || {};
     const htf = meta.htf || "1D";
-    const minRr = toNum(meta.min_rr_net, 2.2);
+    const minRr = toNum(meta.min_rr_net, 1.75);
     const ordered = getOrderedCandidates(payload);
 
     document.getElementById("candidatesCount").textContent = String(ordered.length);
@@ -633,7 +648,7 @@
     let depthHtml = `<span class="depth-mini-top"><span>العمق</span><span>غير متاح</span></span>`;
     if (depth.ok && isFiniteNum(depth.bid_ask_ratio)) {
       const cov = toNum(depth.coverage_pct, 0);
-      const covLbl = cov >= 1.9 ? "±2%" : `±${cov.toFixed(1)}%`;
+      const covLbl = !depth.coverage_incomplete && cov >= 1.9 ? "±2%" : `±${cov.toFixed(1)}% (ناقص)`;
       const ratio = depth.bid_ask_ratio;
       const ratioCls = ratio >= 1.05 ? "delta-up" : ratio < 0.9 ? "delta-down" : "delta-flat";
       const bidShare = Math.max(8, Math.min(92, (ratio / (ratio + 1)) * 100));
@@ -920,7 +935,7 @@
         ${elapsed ? `<span>·</span><span>زمن المسح ${esc(elapsed)}</span>` : ""}
         ${fp ? `<span>·</span><span class="ltr">#${esc(fp)}</span>` : ""}
       </div>
-      <div class="footer-line">الأرقام شاملة عمولة Spot التقريبية (<span class="ltr num">0.20%</span> ذهاباً وإياباً) · للأغراض التحليلية فقط</div>
+      <div class="footer-line">الأرقام شاملة عمولة Spot والانزلاق التقريبي (<span class="ltr num">0.30%</span> ذهاباً وإياباً) · للأغراض التحليلية فقط</div>
     `;
   }
 
@@ -970,7 +985,7 @@
 
     const meta = state.payload?.meta || {};
     const htf = meta.htf || "1D";
-    const minRr = toNum(meta.min_rr_net, 2.2);
+    const minRr = toNum(meta.min_rr_net, 1.75);
     const counterHtf = isCounterHtf(c, htf);
     const chasing = isChasing(c, minRr);
     const { base, quote } = splitSymbol(c.symbol);
@@ -1014,7 +1029,16 @@
     if (basis === "live" && isFiniteNum(plan.live_mid_price) && plan.live_mid_price > 0) {
       return plan.live_mid_price;
     }
-    return eLo > 0 && eHi > 0 ? 0.5 * (eLo + eHi) : eHi || eLo || 0;
+    // Weighted harmonic mean matching exact USDT DCA split (w1 at eHi, w2 at eLo)
+    const dca = Array.isArray(plan.dca_split) && plan.dca_split.length === 2
+      ? [toNum(plan.dca_split[0], 50), toNum(plan.dca_split[1], 50)]
+      : [50, 50];
+    const w1 = dca[0] / 100;
+    const w2 = dca[1] / 100;
+    if (eLo > 0 && eHi > 0 && (w1 / eHi + w2 / eLo) > 0) {
+      return 1 / ((w1 / eHi) + (w2 / eLo));
+    }
+    return eHi || eLo || 0;
   }
 
   function computeRiskMetrics(c, counterHtf) {
@@ -1031,6 +1055,7 @@
     const riskPct = counterHtf ? toNum(cfg.riskPctCounter, 0.5) : toNum(cfg.riskPctNormal, 1.0);
     const fixedLoss = counterHtf ? toNum(cfg.fixedLossCounter, 5) : toNum(cfg.fixedLossNormal, 10);
     const balance = Math.max(0, toNum(cfg.balance, 1000));
+    const maxPosPct = Math.max(5, Math.min(100, toNum(cfg.maxPositionPct, 25)));
     const t1ExitPct = counterHtf ? toNum(cfg.t1ExitCounter, 70) : toNum(cfg.t1ExitNormal, 50);
     const t2ExitPct = Math.max(0, 100 - t1ExitPct);
 
@@ -1044,18 +1069,25 @@
     const riskWithFee = riskRaw + SPOT_ROUND_TRIP_FEE;
     const rawOrderSize = targetMaxLoss / riskWithFee;
 
+    const maxAllocUsd = balance > 0 ? balance * (maxPosPct / 100) : Infinity;
+    const exceedsCap = cfg.mode === "percent" && balance > 0 && rawOrderSize > maxAllocUsd;
     const exceedsBalance = cfg.mode === "percent" && balance > 0 && rawOrderSize > balance;
-    const isClamped = exceedsBalance && cfg.clampToBalance;
-    const orderSizeUsd = isClamped ? balance : rawOrderSize;
+    const isClamped = (exceedsCap || exceedsBalance) && cfg.clampToBalance;
+    const orderSizeUsd = isClamped ? Math.min(balance, maxAllocUsd) : rawOrderSize;
 
     const actualLossUsd = orderSizeUsd * riskWithFee;
     const feeTotalUsd = orderSizeUsd * SPOT_ROUND_TRIP_FEE;
-    const qtyTotal = orderSizeUsd / entryPrice;
 
     const eLo = Array.isArray(plan.entry_zone) ? toNum(plan.entry_zone[0], entryPrice) : entryPrice;
     const eHi = Array.isArray(plan.entry_zone) ? toNum(plan.entry_zone[1], entryPrice) : entryPrice;
     const dca1Usd = orderSizeUsd * (dca[0] / 100);
     const dca2Usd = orderSizeUsd * (dca[1] / 100);
+    const dca1Qty = eHi > 0 ? dca1Usd / eHi : 0;
+    const dca2Qty = eLo > 0 ? dca2Usd / eLo : 0;
+    // Exact token quantity: matches sum of DCA tranches when entryBasis === "mid"
+    const qtyTotal = cfg.entryBasis === "mid" && eHi > 0 && eLo > 0
+      ? (dca1Qty + dca2Qty)
+      : (orderSizeUsd / entryPrice);
 
     const t1Usd = orderSizeUsd * (t1ExitPct / 100);
     const t2Usd = orderSizeUsd * (t2ExitPct / 100);
@@ -1068,6 +1100,7 @@
     const t1AndBeNet = t1NetPnl + t2BreakevenPnl;
 
     const blendedRr = actualLossUsd > 0 ? totalNetPnl / actualLossUsd : 0;
+    const maxConcurrentTrades = riskPct > 0 ? Math.max(1, Math.floor(MAX_PORTFOLIO_HEAT_PCT / riskPct)) : 3;
 
     return {
       valid: true,
@@ -1083,17 +1116,23 @@
       riskPct,
       fixedLoss,
       balance,
+      maxPosPct,
+      maxAllocUsd,
+      maxConcurrentTrades,
       targetMaxLoss,
       actualLossUsd,
       feeTotalUsd,
       riskWithFeePct: riskWithFee * 100,
       rawOrderSize,
       orderSizeUsd,
+      exceedsCap,
       exceedsBalance,
       isClamped,
       qtyTotal,
       dca1Usd,
       dca2Usd,
+      dca1Qty,
+      dca2Qty,
       t1Usd,
       t2Usd,
       t1NetPnl,
@@ -1110,10 +1149,12 @@
     const riskPct = counterHtf ? cfg.riskPctCounter : cfg.riskPctNormal;
     const fixedLoss = counterHtf ? cfg.fixedLossCounter : cfg.fixedLossNormal;
     const t1ExitPct = counterHtf ? cfg.t1ExitCounter : cfg.t1ExitNormal;
+    const maxPosPct = toNum(cfg.maxPositionPct, 25);
     const hasLive = isFiniteNum(plan.live_mid_price) && plan.live_mid_price > toNum(plan.invalidation, 0);
 
     const riskPresets = [0.25, 0.5, 1.0, 1.5, 2.0];
     const t1Presets = [50, 70, 100];
+    const capPresets = [25, 30, 50, 100];
 
     container.innerHTML = `
       ${
@@ -1136,7 +1177,7 @@
       <div class="calc-section">
         <div class="calc-sec-title">
           <span>تحديد المخاطرة</span>
-          <small>${counterHtf ? `موصى: 0.5% (عكس ${esc(htf)})` : "موصى: 1.0% (طبيعي)"}</small>
+          <small>${counterHtf ? `موصى: 0.5% (عكس ${esc(htf)})` : "موصى: 1.0% (طبيعي)"} · سقف مفتوح ${MAX_PORTFOLIO_HEAT_PCT}%</small>
         </div>
 
         <div class="mode-toggle" role="group" aria-label="طريقة حساب المخاطرة">
@@ -1167,6 +1208,15 @@
                   .map(
                     (p) =>
                       `<button class="preset-pill ltr ${Math.abs(toNum(riskPct) - p) < 0.001 ? "is-active" : ""}" type="button" data-risk-preset="${p}">${p}%</button>`
+                  )
+                  .join("")}
+              </div>
+              <div class="preset-row" style="margin-top:6px" aria-label="سقف حجم المركز الواحد">
+                <span style="font-size:11px;color:var(--tg-hint);align-self:center;margin-left:2px">سقف العملة:</span>
+                ${capPresets
+                  .map(
+                    (p) =>
+                      `<button class="preset-pill ltr ${Number(maxPosPct) === p ? "is-active" : ""}" type="button" data-cap-preset="${p}">${p}%</button>`
                   )
                   .join("")}
               </div>`
@@ -1226,22 +1276,27 @@
             <div style="text-align:left">
               <div class="calc-hero-label">المخاطرة عند الإبطال</div>
               <div class="pnl-neg ltr num" style="font-size:15px">${esc(fmtUsd(-m.actualLossUsd, 2))}</div>
-              <div class="calc-hero-sub ltr">-${m.riskWithFeePct.toFixed(2)}% (incl. fee)</div>
+              <div class="calc-hero-sub ltr">-${m.riskWithFeePct.toFixed(2)}% (incl. 0.3% fee)</div>
             </div>
           </div>
 
           ${
-            m.exceedsBalance
+            m.exceedsCap || m.exceedsBalance
               ? `<label class="clamp-toggle">
-                  <span>الحجم المطلوب (<span class="ltr num">${esc(fmtUsd(m.rawOrderSize, 0))}</span>) يتجاوز رصيدك — تقييد بالرصيد المتاح؟</span>
+                  <span>الحجم المطلوب (<span class="ltr num">${esc(fmtUsd(m.rawOrderSize, 0))}</span>) يتجاوز سقف المركز (<span class="ltr num">${m.maxPosPct}%</span> = <span class="ltr num">${esc(fmtUsd(m.maxAllocUsd, 0))}</span>) — تقييد تلقائي؟</span>
                   <input id="calcClamp" type="checkbox" ${cfg.clampToBalance ? "checked" : ""} />
                 </label>`
               : ""
           }
+          ${
+            cfg.mode === "percent"
+              ? `<div style="font-size:11px;color:var(--tg-hint);margin-top:4px">🛡 سقف المخاطرة المفتوحة للمحفظة: <strong class="ltr">${MAX_PORTFOLIO_HEAT_PCT}%</strong> (بحد أقصى <strong class="ltr">${m.maxConcurrentTrades}</strong> صفقات متزامنة بهذه المخاطرة)</div>`
+              : ""
+          }
 
-          <div class="calc-sec-title" style="margin-top:2px">
+          <div class="calc-sec-title" style="margin-top:4px">
             <span>تقسيم الدخول (DCA)</span>
-            <span class="ltr num" style="font-size:11px;color:var(--tg-hint)">${m.dca[0]}/${m.dca[1]}</span>
+            <span class="ltr num" style="font-size:11px;color:var(--tg-hint)">${m.dca[0]}/${m.dca[1]} · avg ${esc(fmtPrice(m.entryPrice))}</span>
           </div>
           <div class="split-list">
             <div class="split-row">
@@ -1251,7 +1306,7 @@
               </div>
               <div class="split-row-right">
                 <span class="ltr">${esc(fmtUsd(m.dca1Usd, 2))}</span>
-                <span class="split-row-sub ltr">${esc(fmtQty(m.eHi > 0 ? m.dca1Usd / m.eHi : 0))} ${esc(base)}</span>
+                <span class="split-row-sub ltr">${esc(fmtQty(m.dca1Qty))} ${esc(base)}</span>
               </div>
             </div>
             <div class="split-row">
@@ -1261,14 +1316,14 @@
               </div>
               <div class="split-row-right">
                 <span class="ltr">${esc(fmtUsd(m.dca2Usd, 2))}</span>
-                <span class="split-row-sub ltr">${esc(fmtQty(m.eLo > 0 ? m.dca2Usd / m.eLo : 0))} ${esc(base)}</span>
+                <span class="split-row-sub ltr">${esc(fmtQty(m.dca2Qty))} ${esc(base)}</span>
               </div>
             </div>
           </div>
 
           <div class="calc-sec-title" style="margin-top:2px">
             <span>صافي الربح والخسارة المتوقع (P&amp;L)</span>
-            <span class="ltr num" style="font-size:11px;color:var(--tg-hint)">Fee ~${esc(fmtUsd(m.feeTotalUsd, 2))}</span>
+            <span class="ltr num" style="font-size:11px;color:var(--tg-hint)">Fee+Slip ~${esc(fmtUsd(m.feeTotalUsd, 2))}</span>
           </div>
           <div class="split-list">
             <div class="split-row">
@@ -1378,6 +1433,15 @@
       });
     });
 
+    container.querySelectorAll("[data-cap-preset]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        haptic("selection");
+        state.calc.maxPositionPct = Number(btn.dataset.capPreset);
+        savePrefs();
+        renderDrawer();
+      });
+    });
+
     container.querySelectorAll("[data-basis]").forEach((btn) => {
       btn.addEventListener("click", () => {
         haptic("selection");
@@ -1405,6 +1469,7 @@
     const plan = c.plan || {};
     const depth = c.depth || {};
     const mtf = c.mtf || {};
+    const ltf = c.ltf || {};
     const checks = c.score_checks || {};
     const { svg: bigSpark, pctChange: sparkPct } = buildSparklineSvg(c.sparkline_48, { width: 320, height: 76 });
     const pair = splitSymbol(c.symbol);
@@ -1420,9 +1485,19 @@
     if (plan.ask_wall_blocking && plan.blocking_ask_wall?.price != null) {
       warnings.push(`جدار بيع عند <span class="ltr num">${esc(fmtPrice(plan.blocking_ask_wall.price))}</span> (<span class="ltr num">${esc(fmtUsdCompact(plan.blocking_ask_wall.usdt))}</span>) قبل T1`);
     }
+    if (depth.ok && depth.coverage_incomplete) {
+      warnings.push(`تغطية دفتر الطلبات غير مكتملة (<span class="ltr">±${toNum(depth.coverage_pct, 0).toFixed(2)}%</span> بدلاً من ±2%)`);
+    }
+    if (ltf.available && !ltf.ok && ltf.note_ar) {
+      warnings.push(esc(ltf.note_ar));
+    }
 
     const cov = toNum(depth.coverage_pct, 0);
-    const covLbl = cov >= 1.9 ? "±2%" : `±${cov.toFixed(2)}%`;
+    const covIncomplete = Boolean(depth.coverage_incomplete);
+    const covLbl = !covIncomplete && cov >= 1.9 ? "±2%" : `±${cov.toFixed(2)}% (ناقص)`;
+    const displayBidUsd = covIncomplete ? depth.bid_usdt_band : depth.bid_usdt_2pct;
+    const displayAskUsd = covIncomplete ? depth.ask_usdt_band : depth.ask_usdt_2pct;
+    const trackLabel = c.track === "TREND" ? "مسار الاتجاه" : c.track === "ACCUMULATION" ? "مسار التجميع المبكر" : "مراقبة";
 
     container.innerHTML = `
       <div class="drawer-spark-wrap">
@@ -1444,8 +1519,8 @@
 
       <div class="calc-section">
         <div class="calc-sec-title">
-          <span>قائمة التحقق (${toNum(c.score)}/7)</span>
-          <small>الحد الأدنى لـ R:R: ${minRr.toFixed(1)}</small>
+          <span>قائمة التحقق (${toNum(c.score)}/7) · ${esc(trackLabel)}</span>
+          <small>حد المدمج: ${minRr.toFixed(2)}R</small>
         </div>
         <div class="checks-grid">
           ${Object.entries(SCORE_CHECK_LABELS)
@@ -1464,6 +1539,7 @@
         <div class="calc-sec-title"><span>المؤشرات والقوة النسبية</span></div>
         <div class="kv-list">
           <div class="kv-row"><span class="kv-k">الإطار الأكبر (<span class="ltr">${esc(htf)}</span>)</span><span class="kv-v">${esc((CLOUD_POS_MAP[mtf.cloud_pos] || CLOUD_POS_MAP.UNKNOWN).label)} ${isFiniteNum(mtf.rsi) ? `<span class="ltr num">(RSI ${mtf.rsi.toFixed(1)})</span>` : ""}</span></div>
+          ${ltf.available ? `<div class="kv-row"><span class="kv-k">تأكيد <span class="ltr">1H</span></span><span class="kv-v">${ltf.ok ? "مناسب ✓" : esc(ltf.note_ar || "حذر")} ${isFiniteNum(ltf.rsi) ? `<span class="ltr num">(RSI ${ltf.rsi.toFixed(1)}${ltf.choch_bullish ? " · CHoCH" : ""})</span>` : ""}</span></div>` : ""}
           <div class="kv-row"><span class="kv-k">RSI / RVOL</span><span class="kv-v ltr">${isFiniteNum(c.rsi) ? c.rsi.toFixed(1) : "—"} / ${isFiniteNum(c.rvol) ? c.rvol.toFixed(2) : "—"}</span></div>
           <div class="kv-row"><span class="kv-k">حالة الزخم (Squeeze)</span><span class="kv-v">${esc(MOM_STATE_MAP[c.squeeze?.mom_state] || "—")}${c.squeeze?.in_squeeze ? " · مضغوط" : ""}</span></div>
           <div class="kv-row"><span class="kv-k">القوة مقابل BTC (7ي / 24س)</span><span class="kv-v ltr">${esc(fmtPct(c.rs?.rs_7d_pct, 2))} / ${esc(fmtPct(c.rs?.rs_24h_pct, 2))}</span></div>
@@ -1480,9 +1556,9 @@
               <div class="kv-list">
                 <div class="kv-row"><span class="kv-k">نسبة الشراء / البيع</span><span class="kv-v ltr">${isFiniteNum(depth.bid_ask_ratio) ? `${depth.bid_ask_ratio.toFixed(2)}x` : "—"}</span></div>
                 <div class="kv-row"><span class="kv-k">السبريد</span><span class="kv-v ltr">${isFiniteNum(depth.spread_pct) ? `${depth.spread_pct.toFixed(3)}%` : "—"}</span></div>
-                <div class="kv-row"><span class="kv-k">سيولة الشراء / البيع (±2%)</span><span class="kv-v ltr">${esc(fmtUsdCompact(depth.bid_usdt_2pct))} / ${esc(fmtUsdCompact(depth.ask_usdt_2pct))}</span></div>
-                ${depth.bid_wall?.price ? `<div class="kv-row"><span class="kv-k">أكبر جدار شراء</span><span class="kv-v ltr">${esc(fmtPrice(depth.bid_wall.price))} (${esc(fmtUsdCompact(depth.bid_wall.usdt))})</span></div>` : ""}
-                ${depth.ask_wall?.price ? `<div class="kv-row"><span class="kv-k">أكبر جدار بيع</span><span class="kv-v ltr">${esc(fmtPrice(depth.ask_wall.price))} (${esc(fmtUsdCompact(depth.ask_wall.usdt))})</span></div>` : ""}
+                <div class="kv-row"><span class="kv-k">سيولة الشراء / البيع (${esc(covLbl)})</span><span class="kv-v ltr">${esc(fmtUsdCompact(displayBidUsd))} / ${esc(fmtUsdCompact(displayAskUsd))}</span></div>
+                ${depth.bid_wall?.price ? `<div class="kv-row"><span class="kv-k">أكبر جدار شراء (مجمع 0.25%)</span><span class="kv-v ltr">${esc(fmtPrice(depth.bid_wall.price))} (${esc(fmtUsdCompact(depth.bid_wall.usdt))})</span></div>` : ""}
+                ${depth.ask_wall?.price ? `<div class="kv-row"><span class="kv-k">أكبر جدار بيع (مجمع 0.25%)</span><span class="kv-v ltr">${esc(fmtPrice(depth.ask_wall.price))} (${esc(fmtUsdCompact(depth.ask_wall.usdt))})</span></div>` : ""}
               </div>
             </div>`
           : ""
