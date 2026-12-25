@@ -1,0 +1,1847 @@
+/* ==========================================================================
+   Binance Spot Universe Radar — Telegram Mini App (Arabic RTL)
+   Pure Vanilla JS · Zero Build Step · Schema v1.3.0+
+   ========================================================================== */
+
+(() => {
+  "use strict";
+
+  const DATA_URL = "./data/spot_radar_latest.json";
+  const SPOT_ROUND_TRIP_FEE = 0.002; // 0.1% buy + 0.1% sell (matches scanner)
+  const STORAGE_KEY = "spot_radar_miniapp_prefs_v1";
+
+  // ---------------------------------------------------------------------------
+  // State
+  // ---------------------------------------------------------------------------
+
+  const state = {
+    payload: null,
+    isPreview: false,
+    activeTab: "candidates", // "candidates" | "radar"
+    activeRadarFilter: "all",
+    radarSearch: "",
+    activeCandidate: null,
+    drawerTab: "calc", // "calc" | "details"
+    calc: loadPrefs(),
+    lastSparkId: 0,
+  };
+
+  function loadPrefs() {
+    const defaults = {
+      mode: "percent", // "percent" | "fixed"
+      balance: 1000,
+      riskPctNormal: 1.0,
+      riskPctCounter: 0.5,
+      fixedLossNormal: 10,
+      fixedLossCounter: 5,
+      entryBasis: "mid", // "mid" | "high" | "low" | "live"
+      t1ExitNormal: 50,
+      t1ExitCounter: 70,
+      clampToBalance: true,
+    };
+    try {
+      const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || "{}");
+      return { ...defaults, ...saved };
+    } catch {
+      return defaults;
+    }
+  }
+
+  function savePrefs() {
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(state.calc));
+    } catch {
+      // Ignore storage quota / privacy mode errors
+    }
+  }
+
+  // ---------------------------------------------------------------------------
+  // Telegram WebApp Integration
+  // ---------------------------------------------------------------------------
+
+  const tg = window.Telegram?.WebApp || null;
+
+  function initTelegram() {
+    if (!tg) return;
+    try {
+      tg.ready();
+      tg.expand();
+      applyTelegramTheme();
+      tg.onEvent("themeChanged", applyTelegramTheme);
+      tg.BackButton.onClick(() => {
+        if (state.activeCandidate) {
+          closeDrawer();
+        }
+      });
+    } catch {
+      // Running outside Telegram client or older WebView
+    }
+  }
+
+  function applyTelegramTheme() {
+    if (!tg) return;
+    const scheme = tg.colorScheme === "light" ? "light" : "dark";
+    document.documentElement.dataset.colorScheme = scheme;
+
+    const tp = tg.themeParams || {};
+    const rootStyle = document.documentElement.style;
+    const map = {
+      "--tg-theme-bg-color": tp.bg_color,
+      "--tg-theme-secondary-bg-color": tp.secondary_bg_color,
+      "--tg-theme-section-bg-color": tp.section_bg_color,
+      "--tg-theme-header-bg-color": tp.header_bg_color,
+      "--tg-theme-text-color": tp.text_color,
+      "--tg-theme-hint-color": tp.hint_color,
+      "--tg-theme-link-color": tp.link_color,
+      "--tg-theme-button-color": tp.button_color,
+      "--tg-theme-button-text-color": tp.button_text_color,
+      "--tg-theme-destructive-text-color": tp.destructive_text_color,
+    };
+    Object.entries(map).forEach(([k, v]) => {
+      if (v) rootStyle.setProperty(k, v);
+    });
+
+    const bg = tp.bg_color || (scheme === "light" ? "#f4f6f9" : "#0e1621");
+    const hdr = tp.header_bg_color || tp.secondary_bg_color || bg;
+    const metaTheme = document.querySelector('meta[name="theme-color"]');
+    if (metaTheme) metaTheme.setAttribute("content", hdr);
+    try {
+      tg.setBackgroundColor?.(bg);
+      tg.setHeaderColor?.(hdr);
+    } catch {
+      // Ignore unsupported versions
+    }
+  }
+
+  function haptic(type = "light") {
+    try {
+      if (type === "selection") {
+        tg?.HapticFeedback?.selectionChanged?.();
+      } else {
+        tg?.HapticFeedback?.impactOccurred?.(type);
+      }
+    } catch {
+      // Ignore
+    }
+  }
+
+  function openExternalLink(url) {
+    try {
+      if (tg?.openLink) {
+        tg.openLink(url);
+        return;
+      }
+    } catch {
+      // Fallback below
+    }
+    window.open(url, "_blank", "noopener,noreferrer");
+  }
+
+  // ---------------------------------------------------------------------------
+  // Formatting & Safety Helpers
+  // ---------------------------------------------------------------------------
+
+  const HTML_ESC = {
+    "&": "&amp;",
+    "<": "&lt;",
+    ">": "&gt;",
+    '"': "&quot;",
+    "'": "&#39;",
+  };
+
+  function esc(val) {
+    return String(val ?? "").replace(/[&<>"']/g, (ch) => HTML_ESC[ch]);
+  }
+
+  function isFiniteNum(v) {
+    return typeof v === "number" && Number.isFinite(v);
+  }
+
+  function toNum(v, fallback = 0) {
+    const n = Number(v);
+    return Number.isFinite(n) ? n : fallback;
+  }
+
+  function fmtPrice(val) {
+    if (val === null || val === undefined || val === "") return "—";
+    const n = Number(val);
+    if (!Number.isFinite(n)) return "—";
+    const abs = Math.abs(n);
+    if (abs >= 1000) return n.toLocaleString("en-US", { minimumFractionDigits: 1, maximumFractionDigits: 2 });
+    if (abs >= 100) return n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    if (abs >= 10) return n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 3 });
+    if (abs >= 1) return n.toLocaleString("en-US", { minimumFractionDigits: 3, maximumFractionDigits: 4 });
+    if (abs >= 0.01) return n.toLocaleString("en-US", { minimumFractionDigits: 4, maximumFractionDigits: 5 });
+    return n.toLocaleString("en-US", { minimumFractionDigits: 5, maximumFractionDigits: 6 });
+  }
+
+  function fmtRatio(val, decimals = 5) {
+    const n = Number(val);
+    if (!Number.isFinite(n)) return "—";
+    return n.toFixed(decimals);
+  }
+
+  function fmtPct(val, decimals = 2, showPlus = true) {
+    if (val === null || val === undefined) return "—";
+    const n = Number(val);
+    if (!Number.isFinite(n)) return "—";
+    const sign = showPlus && n > 0 ? "+" : "";
+    return `${sign}${n.toFixed(decimals)}%`;
+  }
+
+  function fmtUsd(val, decimals = 2) {
+    const n = Number(val);
+    if (!Number.isFinite(n)) return "—";
+    const sign = n < 0 ? "-" : "";
+    return `${sign}$${Math.abs(n).toLocaleString("en-US", {
+      minimumFractionDigits: decimals,
+      maximumFractionDigits: decimals,
+    })}`;
+  }
+
+  function fmtUsdCompact(val) {
+    const n = Number(val);
+    if (!Number.isFinite(n)) return "—";
+    const abs = Math.abs(n);
+    if (abs >= 1e9) return `$${(n / 1e9).toFixed(2)}B`;
+    if (abs >= 1e6) return `$${(n / 1e6).toFixed(2)}M`;
+    if (abs >= 1e3) return `$${(n / 1e3).toFixed(1)}K`;
+    return `$${n.toFixed(0)}`;
+  }
+
+  function fmtQty(val) {
+    const n = Number(val);
+    if (!Number.isFinite(n) || n <= 0) return "0";
+    if (n >= 1000) return n.toLocaleString("en-US", { maximumFractionDigits: 1 });
+    if (n >= 10) return n.toLocaleString("en-US", { maximumFractionDigits: 2 });
+    if (n >= 1) return n.toLocaleString("en-US", { maximumFractionDigits: 3 });
+    return n.toLocaleString("en-US", { maximumFractionDigits: 5 });
+  }
+
+  function splitSymbol(sym) {
+    const s = String(sym || "").toUpperCase();
+    if (s.endsWith("USDT") && s.length > 4) {
+      return { base: s.slice(0, -4), quote: "USDT" };
+    }
+    return { base: s, quote: "" };
+  }
+
+  function computeAgeAr(isoStr) {
+    if (!isoStr) return "";
+    const dt = new Date(isoStr);
+    if (Number.isNaN(dt.getTime())) return "";
+    const mins = Math.max(0, Math.floor((Date.now() - dt.getTime()) / 60000));
+    if (mins < 1) return "الآن";
+    if (mins < 60) return `${mins} د`;
+    const hrs = Math.floor(mins / 60);
+    const rem = mins % 60;
+    if (hrs < 24) return rem > 0 ? `${hrs} س ${rem} د` : `${hrs} س`;
+    const days = Math.floor(hrs / 24);
+    return `${days} ي`;
+  }
+
+  function formatEetHm(isoStr) {
+    if (!isoStr) return "";
+    const dt = new Date(isoStr);
+    if (Number.isNaN(dt.getTime())) return "";
+    // Fixed EET = UTC+2 (matches scanner's datetime offset)
+    const eetMs = dt.getTime() + 2 * 3600 * 1000;
+    const eet = new Date(eetMs);
+    const hh = String(eet.getUTCHours()).padStart(2, "0");
+    const mm = String(eet.getUTCMinutes()).padStart(2, "0");
+    return `${hh}:${mm} EET`;
+  }
+
+  // ---------------------------------------------------------------------------
+  // Domain Labels (matched to src/spot_universe_scanner.py v1.3.0)
+  // ---------------------------------------------------------------------------
+
+  const GATE_MAP = {
+    OPEN: { label: "مفتوح", cls: "gate-open" },
+    SELECTIVE: { label: "انتقائي", cls: "gate-selective" },
+    DEFENSIVE: { label: "دفاعي (USDT)", cls: "gate-defensive" },
+  };
+
+  const CLOUD_POS_MAP = {
+    ABOVE: { label: "فوق السحابة", short: "فوق ✓", cls: "pos-above" },
+    INSIDE: { label: "داخل السحابة", short: "داخل", cls: "pos-inside" },
+    BELOW: { label: "تحت السحابة", short: "تحت", cls: "pos-below" },
+    UNKNOWN: { label: "غير متاح", short: "—", cls: "pos-unknown" },
+  };
+
+  const APPETITE_MAP = {
+    STRONG: { label: "قوية", cls: "pos-above" },
+    MIXED: { label: "متذبذبة", cls: "pos-inside" },
+    WEAK: { label: "سيطرة BTC", cls: "pos-below" },
+    UNKNOWN: { label: "—", cls: "pos-unknown" },
+  };
+
+  const SETUP_MAP = {
+    SPRING: "كنس سيولة · Spring",
+    ABSORPTION: "امتصاص · Absorption",
+    NO_SUPPLY: "إعادة اختبار · No-Supply",
+    FRESH_BREAKOUT: "اختراق طازج",
+    TREND_HOLD: "استمرار صاعد",
+    PRE_BREAKOUT: "قرب اختراق",
+    NONE: "مراقبة",
+  };
+
+  const MOM_STATE_MAP = {
+    bull_rising: "صاعد يتسارع",
+    bull_falling: "صاعد يضعف",
+    bear_rising: "هابط يضعف",
+    bear_falling: "هابط يتسارع",
+    unknown: "غير محدد",
+  };
+
+  const DELTA_MAP = {
+    NEW: { label: "جديد", cls: "delta-new" },
+    UP: { label: "↑ تحسن", cls: "delta-up-badge" },
+    DOWN: { label: "↓ تراجع", cls: "delta-down-badge" },
+    SAME: { label: "— ثابت", cls: "delta-same-badge" },
+  };
+
+  const SCORE_CHECK_LABELS = {
+    structure: "هيكل الصفقة الأساسي",
+    rs_positive: "تفوق على BTC",
+    rvol_ok: "السيولة النسبية (RVOL)",
+    mtf_ok: "اتجاه الإطار الأكبر",
+    depth_ok: "عمق وسبريد الطلبات",
+    rr_ok: "عائد/مخاطرة (R:R)",
+    trigger_closed: "شمعة التأكيد المغلقة",
+  };
+
+  const RADAR_GROUP_DEFS = [
+    { key: "accumulation_sweep", title: "تجميع / كنس سيولة", sub: "Spring · Absorption", icon: "🧲" },
+    { key: "fresh_breakout", title: "اختراق طازج", sub: "Fresh Breakout · No-Supply", icon: "🚀" },
+    { key: "pre_breakout_trend", title: "قرب اختراق / استمرار", sub: "Pre-Breakout · Trend Hold", icon: "📈" },
+    { key: "squeeze_coiling", title: "ضغط Squeeze", sub: "انضغاط تذبذب", icon: "🗜" },
+    { key: "top_rs_btc", title: "الأقوى مقابل BTC", sub: "RS 7D > +1%", icon: "⚡" },
+  ];
+
+  function isCounterHtf(c, htfLabel) {
+    return c?.mtf?.cloud_pos === "BELOW" || c?.mtf?.trend === "BEARISH_STRONG";
+  }
+
+  function isChasing(c, minRr) {
+    const plan = c?.plan || {};
+    const liveRr = plan.live_rr_net;
+    if (!plan.price_above_entry || liveRr === null || liveRr === undefined) return false;
+    return Number(liveRr) < Number(minRr || 2.2) || Number(liveRr) < toNum(plan.rr_net) - 0.35;
+  }
+
+  function getOrderedCandidates(payload) {
+    const cands = Array.isArray(payload?.candidates) ? payload.candidates : [];
+    const primarySym = payload?.decision?.primary_symbol;
+    if (!primarySym) return cands.slice(0, 6);
+    const primary = cands.find((c) => c.symbol === primarySym);
+    if (!primary) return cands.slice(0, 6);
+    const rest = cands.filter((c) => c.symbol !== primarySym);
+    return [primary, ...rest].slice(0, 6);
+  }
+
+  // ---------------------------------------------------------------------------
+  // SVG Sparkline Renderer
+  // ---------------------------------------------------------------------------
+
+  function buildSparklineSvg(values, opts = {}) {
+    const arr = Array.isArray(values)
+      ? values.map(Number).filter((n) => Number.isFinite(n))
+      : [];
+    const width = opts.width || 112;
+    const height = opts.height || 36;
+    const padX = 2.5;
+    const padY = 4;
+
+    if (arr.length < 2) {
+      return {
+        svg: `<svg class="spark-svg" viewBox="0 0 ${width} ${height}" aria-hidden="true">
+          <line x1="${padX}" y1="${height / 2}" x2="${width - padX}" y2="${height / 2}" stroke="var(--border-strong)" stroke-width="1.4" stroke-dasharray="3 3" />
+        </svg>`,
+        pctChange: null,
+      };
+    }
+
+    const min = Math.min(...arr);
+    const max = Math.max(...arr);
+    const span = max - min || min * 0.01 || 1;
+    const first = arr[0];
+    const last = arr[arr.length - 1];
+    const pctChange = first > 0 ? ((last - first) / first) * 100 : 0;
+
+    const strokeColor = pctChange > 0.05 ? "var(--bull)" : pctChange < -0.05 ? "var(--bear)" : "var(--accent-text)";
+    const gradId = `spg-${++state.lastSparkId}`;
+
+    const points = arr.map((val, idx) => {
+      const x = padX + (idx / (arr.length - 1)) * (width - padX * 2);
+      const y = padY + (1 - (val - min) / span) * (height - padY * 2);
+      return [x, y];
+    });
+
+    const polyStr = points.map(([x, y]) => `${x.toFixed(1)},${y.toFixed(1)}`).join(" ");
+    const areaPath =
+      `M ${points[0][0].toFixed(1)} ${(height - 1).toFixed(1)} ` +
+      points.map(([x, y]) => `L ${x.toFixed(1)} ${y.toFixed(1)}`).join(" ") +
+      ` L ${points[points.length - 1][0].toFixed(1)} ${(height - 1).toFixed(1)} Z`;
+
+    const lastPt = points[points.length - 1];
+    const svg = `<svg class="spark-svg" viewBox="0 0 ${width} ${height}" preserveAspectRatio="none" aria-hidden="true">
+      <defs>
+        <linearGradient id="${gradId}" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stop-color="${strokeColor}" stop-opacity="0.28" />
+          <stop offset="100%" stop-color="${strokeColor}" stop-opacity="0.01" />
+        </linearGradient>
+      </defs>
+      <path d="${areaPath}" fill="url(#${gradId})" />
+      <polyline points="${polyStr}" fill="none" stroke="${strokeColor}" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke" />
+      <circle cx="${lastPt[0].toFixed(1)}" cy="${lastPt[1].toFixed(1)}" r="2.4" fill="${strokeColor}" />
+    </svg>`;
+
+    return { svg, pctChange };
+  }
+
+  // ---------------------------------------------------------------------------
+  // Rendering: Weather Card
+  // ---------------------------------------------------------------------------
+
+  function renderWeather(payload) {
+    const el = document.getElementById("weatherCard");
+    const meta = payload.meta || {};
+    const regime = payload.market_regime || {};
+    const btc = regime.btc || {};
+    const eb = regime.eth_btc || {};
+    const decision = payload.decision || {};
+    const funnel = meta.funnel || {};
+
+    const tf = meta.timeframe || "4H";
+    const htf = meta.htf || "1D";
+
+    const gateInfo = GATE_MAP[regime.gate] || { label: regime.gate || "—", cls: "gate-selective" };
+    const btcCloud = CLOUD_POS_MAP[btc.cloud_pos] || CLOUD_POS_MAP.UNKNOWN;
+
+    const closeEet = meta.candle_close_eet_hm || formatEetHm(meta.candle_close_utc);
+    const liveAge = computeAgeAr(meta.candle_close_utc) || meta.candle_age_ar || "";
+
+    // Decision strip text
+    let decIcon = "⏳";
+    let decText = "انتظار تأكيد — لا استعجال";
+    if (decision.status === "BUY_STAGED") {
+      if (decision.execution_mode === "LIMIT_ONLY") {
+        decIcon = "⏳";
+        decText = `دخول Limit فقط (${decision.primary_symbol || ""})`;
+      } else {
+        decIcon = "✅";
+        decText = `دخول متدرج Spot (${decision.primary_symbol || ""})`;
+      }
+    } else if (decision.status === "STAY_USDT") {
+      decIcon = "🛑";
+      decText = "البقاء في USDT";
+    } else if (decision.primary_symbol) {
+      decText = `الأقرب: ${decision.primary_symbol}`;
+    }
+
+    // ETH/BTC dual TF
+    const appInfo = APPETITE_MAP[eb.alt_appetite] || APPETITE_MAP.UNKNOWN;
+    const ebHtfCloud = CLOUD_POS_MAP[eb.htf_cloud_pos] || CLOUD_POS_MAP.UNKNOWN;
+    const eb7d = eb.change_7d_pct;
+    const eb7dCls = isFiniteNum(eb7d) ? (eb7d > 0 ? "delta-up" : eb7d < 0 ? "delta-down" : "delta-flat") : "delta-flat";
+    const btc24 = btc.change_24h_pct;
+    const btc24Cls = isFiniteNum(btc24) ? (btc24 > 0 ? "delta-up" : btc24 < 0 ? "delta-down" : "delta-flat") : "delta-flat";
+
+    const breadthAbove = Math.max(0, Math.min(100, toNum(regime.breadth_above_cloud_pct, 0)));
+    const breadthInside = Math.max(0, Math.min(100 - breadthAbove, toNum(regime.breadth_inside_cloud_pct, 0)));
+    const breadthBelow = Math.max(0, 100 - breadthAbove - breadthInside);
+    const breadthSqz = Math.max(0, Math.min(100, toNum(regime.breadth_squeeze_pct, 0)));
+
+    const scanRatio =
+      isFiniteNum(funnel.scanned) && isFiniteNum(funnel.liquid_candidates)
+        ? `${funnel.scanned}/${funnel.liquid_candidates}`
+        : "";
+
+    el.innerHTML = `
+      <div class="weather-top">
+        <span class="gate-badge ${gateInfo.cls}">
+          <span class="gate-dot" aria-hidden="true"></span>
+          <span>بوابة السوق: ${esc(gateInfo.label)}</span>
+        </span>
+        ${
+          closeEet
+            ? `<div class="candle-meta">
+                <span>إغلاق</span>
+                <span class="ltr num">${esc(closeEet)}</span>
+                ${liveAge ? `<span class="sep">·</span><span>منذ ${esc(liveAge)}</span>` : ""}
+              </div>`
+            : ""
+        }
+      </div>
+
+      <div class="decision-strip">
+        <span class="decision-label">
+          <span aria-hidden="true">${decIcon}</span>
+          <span>${esc(decText)}</span>
+        </span>
+        ${scanRatio ? `<span class="decision-sub">مسح <span class="ltr num">${esc(scanRatio)}</span></span>` : ""}
+      </div>
+
+      <div class="weather-metrics">
+        <div class="w-block">
+          <div class="w-head">
+            <span class="w-label ltr">BTC / USDT</span>
+            <span class="pos-chip ${btcCloud.cls}">${esc(btcCloud.short)}</span>
+          </div>
+          <div class="w-price-row">
+            <span class="w-price ltr">${esc(fmtPrice(btc.close))}</span>
+            ${isFiniteNum(btc24) ? `<span class="w-delta ltr ${btc24Cls}">${esc(fmtPct(btc24, 2))}</span>` : ""}
+          </div>
+          <div class="w-sub-grid">
+            <span class="w-sub-item">RSI <strong class="ltr num">${isFiniteNum(btc.rsi) ? btc.rsi.toFixed(1) : "—"}</strong></span>
+            <span class="w-sub-item">RVOL <strong class="ltr num">${isFiniteNum(btc.rvol) ? btc.rvol.toFixed(2) : "—"}</strong></span>
+          </div>
+        </div>
+
+        <div class="w-block">
+          <div class="w-head">
+            <span class="w-label ltr">ETH / BTC</span>
+            <span class="pos-chip ${appInfo.cls}">${esc(appInfo.label)}</span>
+          </div>
+          <div class="w-price-row">
+            <span class="w-price ltr">${eb.available ? esc(fmtRatio(eb.close, 5)) : "—"}</span>
+            ${eb.available && isFiniteNum(eb7d) ? `<span class="w-delta ltr ${eb7dCls}">${esc(fmtPct(eb7d, 1))}</span>` : ""}
+          </div>
+          <div class="w-sub-grid">
+            <span class="w-sub-item"><span class="ltr">${esc(tf)}</span> <strong>${esc(appInfo.label)}</strong></span>
+            <span class="w-sub-item"><span class="ltr">${esc(htf)}</span> <strong class="${ebHtfCloud.cls === "pos-above" ? "delta-up" : ebHtfCloud.cls === "pos-below" ? "delta-down" : ""}">${esc(eb.htf_cloud_pos ? ebHtfCloud.short : "—")}</strong></span>
+          </div>
+        </div>
+      </div>
+
+      <div class="breadth-box" aria-label="اتساع السوق ونسبة الضغط">
+        <div class="breadth-track" role="img" aria-label="فوق السحابة ${breadthAbove.toFixed(0)}% داخل ${breadthInside.toFixed(0)}% تحت ${breadthBelow.toFixed(0)}%">
+          <div class="b-seg b-above" style="width:${breadthAbove.toFixed(1)}%"></div>
+          <div class="b-seg b-inside" style="width:${breadthInside.toFixed(1)}%"></div>
+          <div class="b-seg b-below" style="width:${breadthBelow.toFixed(1)}%"></div>
+        </div>
+        <div class="breadth-legend">
+          <span class="b-stat"><span class="b-dot above"></span>اتساع (فوق) <strong class="ltr num">${breadthAbove.toFixed(0)}%</strong></span>
+          <span class="b-stat"><span class="b-dot inside"></span>داخل <strong class="ltr num">${breadthInside.toFixed(0)}%</strong></span>
+          <span class="b-stat"><span class="b-dot sqz"></span>ضغط Squeeze <strong class="ltr num">${breadthSqz.toFixed(0)}%</strong></span>
+        </div>
+      </div>
+    `;
+  }
+
+  // ---------------------------------------------------------------------------
+  // Rendering: Candidates Tab (#1–#6)
+  // ---------------------------------------------------------------------------
+
+  function renderCandidates(payload) {
+    const listEl = document.getElementById("candidatesList");
+    const rejectedEl = document.getElementById("rejectedSection");
+    const meta = payload.meta || {};
+    const htf = meta.htf || "1D";
+    const minRr = toNum(meta.min_rr_net, 2.2);
+    const ordered = getOrderedCandidates(payload);
+
+    document.getElementById("candidatesCount").textContent = String(ordered.length);
+
+    if (!ordered.length) {
+      listEl.innerHTML = `
+        <div class="empty-card">
+          <h3 class="empty-title">لا توجد فرص مفحوصة حالياً</h3>
+          <p class="empty-desc">${esc(payload.decision?.reason_ar || "السوق في حالة هدوء أو وضع دفاعي. راجع تبويب الرادار لمتابعة العملات القريبة من التكوين.")}</p>
+        </div>
+      `;
+    } else {
+      listEl.innerHTML = ordered
+        .map((c, idx) => renderCandidateCard(c, idx + 1, htf, minRr, payload.decision?.primary_symbol))
+        .join("");
+
+      listEl.querySelectorAll(".cand-card").forEach((card) => {
+        card.addEventListener("click", (e) => {
+          const sym = card.dataset.symbol;
+          const cand = ordered.find((x) => x.symbol === sym);
+          if (!cand) return;
+          const clickedCalc = Boolean(e.target.closest("[data-open-calc]"));
+          haptic("light");
+          openDrawer(cand, clickedCalc ? "calc" : "details");
+        });
+      });
+    }
+
+    // Rejected list (exclude already shown candidates)
+    const shownSet = new Set(ordered.map((c) => c.symbol));
+    const extRejected = (payload.rejected || []).filter((r) => !shownSet.has(r.symbol));
+    if (extRejected.length > 0) {
+      rejectedEl.hidden = false;
+      rejectedEl.innerHTML = `
+        <details class="rejected-details">
+          <summary>
+            <span>🛡 مستبعد بالحماية (${extRejected.length})</span>
+            <span style="font-size:11px;opacity:0.8">عرض ▾</span>
+          </summary>
+          <div class="rejected-list">
+            ${extRejected
+              .map(
+                (r) => `
+                <div class="rejected-item">
+                  <span class="rejected-sym ltr">${esc(r.symbol)}</span>
+                  <span class="rejected-reason">${esc(r.reason_ar || "مستبعد")}</span>
+                </div>`
+              )
+              .join("")}
+          </div>
+        </details>
+      `;
+    } else {
+      rejectedEl.hidden = true;
+      rejectedEl.innerHTML = "";
+    }
+  }
+
+  function renderCandidateCard(c, rank, htf, minRr, primarySym) {
+    const { base, quote } = splitSymbol(c.symbol);
+    const plan = c.plan || {};
+    const depth = c.depth || {};
+    const score = Math.max(0, Math.min(7, toNum(c.score, 0)));
+    const scoreTier = score >= 6 ? "high" : score >= 4 ? "mid" : "low";
+    const isPrimary = c.symbol === primarySym && c.verdict === "BUY_STAGED";
+
+    const deltaInfo = DELTA_MAP[c.delta_status] || null;
+    const setupText = SETUP_MAP[c.setup] || c.setup || "مراقبة";
+    const counterHtf = isCounterHtf(c, htf);
+    const chasing = isChasing(c, minRr);
+
+    const verdictCls =
+      c.verdict === "BUY_STAGED"
+        ? "tag-setup-buy"
+        : c.verdict === "REJECTED"
+          ? "tag-setup-rej"
+          : "tag-setup-wait";
+    const verdictEmoji =
+      c.verdict === "BUY_STAGED" ? "✅" : c.verdict === "REJECTED" ? "🚫" : "⏳";
+
+    // Sparkline
+    const { svg: sparkSvg, pctChange: sparkPct } = buildSparklineSvg(c.sparkline_48);
+    const sparkPctCls =
+      isFiniteNum(sparkPct) && sparkPct > 0.05
+        ? "delta-up"
+        : isFiniteNum(sparkPct) && sparkPct < -0.05
+          ? "delta-down"
+          : "delta-flat";
+
+    // Depth ratio
+    let depthHtml = `<span class="depth-mini-top"><span>العمق</span><span>غير متاح</span></span>`;
+    if (depth.ok && isFiniteNum(depth.bid_ask_ratio)) {
+      const cov = toNum(depth.coverage_pct, 0);
+      const covLbl = cov >= 1.9 ? "±2%" : `±${cov.toFixed(1)}%`;
+      const ratio = depth.bid_ask_ratio;
+      const ratioCls = ratio >= 1.05 ? "delta-up" : ratio < 0.9 ? "delta-down" : "delta-flat";
+      const bidShare = Math.max(8, Math.min(92, (ratio / (ratio + 1)) * 100));
+      depthHtml = `
+        <div class="depth-mini-top">
+          <span>عمق <span class="ltr">${esc(covLbl)}</span></span>
+          <span class="depth-ratio-val ltr ${ratioCls}">${ratio.toFixed(2)}x</span>
+        </div>
+        <div class="depth-bar" title="نسبة طلبات الشراء إلى البيع">
+          <div class="depth-bar-bid" style="width:${bidShare.toFixed(1)}%"></div>
+          <div class="depth-bar-ask" style="width:${(100 - bidShare).toFixed(1)}%"></div>
+        </div>
+      `;
+    }
+
+    // Score dots
+    const dotsHtml = Array.from({ length: 7 }, (_, i) =>
+      `<span class="score-dot ${i < score ? `on ${scoreTier}` : ""}"></span>`
+    ).join("");
+
+    // Targets & Entry
+    const eLo = Array.isArray(plan.entry_zone) ? plan.entry_zone[0] : null;
+    const eHi = Array.isArray(plan.entry_zone) ? plan.entry_zone[1] : null;
+    const dca = Array.isArray(plan.dca_split) ? `${plan.dca_split[0]}/${plan.dca_split[1]}` : "50/50";
+    const t1 = Array.isArray(plan.targets) ? plan.targets[0] : null;
+    const t2 = Array.isArray(plan.targets) ? plan.targets[1] : null;
+    const rrBlend = plan.rr_blended_net;
+    const rrCls =
+      !isFiniteNum(rrBlend) ? "" : rrBlend >= minRr ? "good" : rrBlend >= 1.6 ? "ok" : "weak";
+
+    const chg24 = c.change_24h_pct;
+    const chg24Cls = isFiniteNum(chg24) ? (chg24 > 0 ? "delta-up" : chg24 < 0 ? "delta-down" : "delta-flat") : "delta-flat";
+
+    // Optional note
+    let noteHtml = "";
+    if (c.verdict === "REJECTED" && c.reject_reason_ar) {
+      noteHtml = `<div class="cand-note is-rej"><strong>استبعاد:</strong> ${esc(c.reject_reason_ar)}</div>`;
+    } else if (plan.missing_trigger_ar) {
+      noteHtml = `<div class="cand-note"><strong>الناقص:</strong> ${esc(plan.missing_trigger_ar)}</div>`;
+    }
+
+    return `
+      <article class="cand-card ${isPrimary ? "is-primary" : ""} ${c.verdict === "REJECTED" ? "is-rejected" : ""}" data-symbol="${esc(c.symbol)}" tabindex="0" role="button" aria-label="عرض تفاصيل وحاسبة المخاطرة للعملة ${esc(c.symbol)}">
+        <div class="cand-header">
+          <div class="cand-id">
+            <span class="rank-badge ltr ${rank === 1 && c.verdict === "BUY_STAGED" ? "is-top" : ""}">#${rank}</span>
+            <span class="sym-title ltr">${esc(base)}<span class="sym-quote">${quote ? `/${esc(quote)}` : ""}</span></span>
+            ${c.is_watchlist ? `<span class="wl-star" title="قائمة المتابعة">⭐</span>` : ""}
+            ${deltaInfo ? `<span class="delta-badge ${deltaInfo.cls}">${esc(deltaInfo.label)}</span>` : ""}
+          </div>
+          <div class="score-wrap">
+            <span class="score-pill ltr score-${scoreTier}">${score}/7</span>
+            <div class="score-dots" aria-hidden="true">${dotsHtml}</div>
+          </div>
+        </div>
+
+        <div class="cand-tags">
+          <span class="tag ${verdictCls}">${verdictEmoji} ${esc(setupText)}</span>
+          ${counterHtf ? `<span class="tag tag-danger">⚠️ عكس <span class="ltr">${esc(htf)}</span></span>` : ""}
+          ${chasing ? `<span class="tag tag-warn">⚠️ مطاردة</span>` : ""}
+          ${c.is_volume_climax ? `<span class="tag tag-warn">⚠️ ذروة فوليوم</span>` : ""}
+        </div>
+
+        <div class="cand-visual-row">
+          <div class="price-depth-col">
+            <div class="cand-price-line">
+              <span class="cand-price ltr">${esc(fmtPrice(c.price))}</span>
+              ${isFiniteNum(chg24) ? `<span class="cand-24h ltr ${chg24Cls}">${esc(fmtPct(chg24, 2))}</span>` : ""}
+            </div>
+            <div class="depth-mini">${depthHtml}</div>
+          </div>
+          <div class="spark-box">
+            ${sparkSvg}
+            <div class="spark-meta">
+              <span>48B</span>
+              <span class="ltr ${sparkPctCls}">${sparkPct !== null ? esc(fmtPct(sparkPct, 1)) : "—"}</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="plan-grid">
+          <div class="plan-cell">
+            <span class="plan-cell-label"><span>دخول</span><span class="ltr num">${esc(dca)}</span></span>
+            <span class="plan-cell-val ltr">${esc(fmtPrice(eLo))} – ${esc(fmtPrice(eHi))}</span>
+          </div>
+          <div class="plan-cell">
+            <span class="plan-cell-label"><span>إبطال</span><span class="ltr num delta-down">${isFiniteNum(plan.risk_pct) ? `-${plan.risk_pct.toFixed(1)}%` : "—"}</span></span>
+            <span class="plan-cell-val is-bear ltr">${esc(fmtPrice(plan.invalidation))}</span>
+          </div>
+          <div class="plan-cell">
+            <span class="plan-cell-label"><span>هدف 1 (T1)</span><span class="ltr num delta-up">${isFiniteNum(plan.target_1_pct) ? esc(fmtPct(plan.target_1_pct, 1)) : "—"}</span></span>
+            <span class="plan-cell-val is-bull ltr">${esc(fmtPrice(t1))}</span>
+          </div>
+          <div class="plan-cell">
+            <span class="plan-cell-label"><span>هدف 2 (T2)</span><span class="ltr num delta-up">${isFiniteNum(plan.target_2_pct) ? esc(fmtPct(plan.target_2_pct, 1)) : "—"}</span></span>
+            <span class="plan-cell-val is-bull ltr">${esc(fmtPrice(t2))}</span>
+          </div>
+        </div>
+
+        <div class="plan-rr-bar">
+          <div class="rr-info">
+            <span class="rr-main">R:R مدمج <strong class="ltr ${rrCls}">${isFiniteNum(rrBlend) ? rrBlend.toFixed(2) : "—"}</strong></span>
+            ${
+              chasing && isFiniteNum(plan.live_rr_blended_net)
+                ? `<span class="rr-sub">حي: <span class="ltr num">${plan.live_rr_blended_net.toFixed(2)}</span></span>`
+                : `<span class="rr-sub">RS BTC <span class="ltr num">${esc(fmtPct(c.rs?.rs_7d_pct, 1))}</span></span>`
+            }
+          </div>
+          <span class="calc-cta" data-open-calc="1">حاسبة المخاطرة ←</span>
+        </div>
+
+        ${noteHtml}
+      </article>
+    `;
+  }
+
+  // ---------------------------------------------------------------------------
+  // Rendering: Radar Groups Tab
+  // ---------------------------------------------------------------------------
+
+  function buildCoinLookup(payload) {
+    const map = new Map();
+    (payload.top_coins_summary || []).forEach((coin) => {
+      map.set(coin.symbol, coin);
+    });
+    const candMap = new Map();
+    (payload.candidates || []).forEach((c) => {
+      candMap.set(c.symbol, c);
+    });
+    return { coinMap: map, candMap };
+  }
+
+  function renderRadar(payload) {
+    const radar = payload.radar_groups || {};
+    const { coinMap, candMap } = buildCoinLookup(payload);
+
+    // Unique total count across groups
+    const uniqueSyms = new Set();
+    RADAR_GROUP_DEFS.forEach((g) => {
+      (radar[g.key] || []).forEach((s) => uniqueSyms.add(s));
+    });
+    document.getElementById("radarCount").textContent = String(uniqueSyms.size);
+
+    // Filter pills
+    const pillsEl = document.getElementById("radarPills");
+    const pillItems = [
+      { key: "all", label: "الكل", count: uniqueSyms.size },
+      ...RADAR_GROUP_DEFS.map((g) => ({
+        key: g.key,
+        label: g.title,
+        count: (radar[g.key] || []).length,
+      })),
+    ];
+
+    pillsEl.innerHTML = pillItems
+      .map(
+        (p) => `
+        <button class="filter-pill ${state.activeRadarFilter === p.key ? "is-active" : ""}" type="button" data-radar-filter="${esc(p.key)}">
+          <span>${esc(p.label)}</span>
+          <span class="pill-cnt ltr">${p.count}</span>
+        </button>`
+      )
+      .join("");
+
+    pillsEl.querySelectorAll("[data-radar-filter]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        haptic("selection");
+        state.activeRadarFilter = btn.dataset.radarFilter;
+        renderRadar(state.payload);
+      });
+    });
+
+    // Groups list
+    const groupsEl = document.getElementById("radarGroupsList");
+    const query = state.radarSearch.trim().toUpperCase();
+    const visibleDefs =
+      state.activeRadarFilter === "all"
+        ? RADAR_GROUP_DEFS
+        : RADAR_GROUP_DEFS.filter((g) => g.key === state.activeRadarFilter);
+
+    const htmlParts = visibleDefs.map((g) => {
+      const rawSyms = Array.isArray(radar[g.key]) ? radar[g.key] : [];
+      const syms = query ? rawSyms.filter((s) => s.toUpperCase().includes(query)) : rawSyms;
+
+      const bodyHtml =
+        syms.length === 0
+          ? `<div class="radar-empty">${query ? "لا توجد نتائج مطابقة للبحث" : "لا توجد عملات في هذه المجموعة حالياً"}</div>`
+          : `<div class="radar-coins-list">${syms
+              .map((sym) => {
+                const info = coinMap.get(sym) || {};
+                const cand = candMap.get(sym) || null;
+                const { base, quote } = splitSymbol(sym);
+                const cloudInfo = CLOUD_POS_MAP[info.cloud_pos] || CLOUD_POS_MAP.UNKNOWN;
+                const rs7 = info.rs_7d_pct ?? cand?.rs?.rs_7d_pct;
+                const rsCls = isFiniteNum(rs7) ? (rs7 > 0 ? "delta-up" : rs7 < 0 ? "delta-down" : "delta-flat") : "delta-flat";
+                const price = info.price ?? cand?.price;
+                const chg24 = info.change_24h_pct ?? cand?.change_24h_pct;
+                const chgCls = isFiniteNum(chg24) ? (chg24 > 0 ? "delta-up" : chg24 < 0 ? "delta-down" : "delta-flat") : "delta-flat";
+
+                const tagTag = cand
+                  ? `<span class="rc-cand-tag">فرصة ${cand.score}/7</span>`
+                  : "";
+                const sqzTag =
+                  g.key === "squeeze_coiling" && info.squeeze_bars
+                    ? `<span>ضغط ${info.squeeze_bars}ش</span>`
+                    : "";
+                const rsiTag = isFiniteNum(info.rsi) ? `<span class="ltr">RSI ${info.rsi.toFixed(0)}</span>` : "";
+
+                return `
+                  <button class="radar-coin-row ${cand ? "is-clickable" : ""}" type="button" data-radar-sym="${esc(sym)}" ${cand ? "" : 'aria-disabled="false"'}>
+                    <div class="rc-left">
+                      <span class="pos-chip ${cloudInfo.cls}">${esc(cloudInfo.short)}</span>
+                      <div class="rc-sym-wrap">
+                        <span class="rc-sym ltr">
+                          ${esc(base)}<span class="sym-quote">${quote ? `/${esc(quote)}` : ""}</span>
+                          ${info.is_watchlist ? `<span style="font-size:11px">⭐</span>` : ""}
+                        </span>
+                        <span class="rc-meta">
+                          ${tagTag}
+                          ${sqzTag}
+                          ${rsiTag}
+                        </span>
+                      </div>
+                    </div>
+                    <div class="rc-right">
+                      <span class="rc-price ltr">${esc(fmtPrice(price))}</span>
+                      <span class="rc-badges">
+                        ${isFiniteNum(chg24) ? `<span class="ltr ${chgCls}">${esc(fmtPct(chg24, 1))}</span>` : ""}
+                        ${isFiniteNum(rs7) ? `<span class="ltr ${rsCls}">RS ${esc(fmtPct(rs7, 1))}</span>` : ""}
+                      </span>
+                    </div>
+                  </button>
+                `;
+              })
+              .join("")}</div>`;
+
+      return `
+        <section class="radar-group-card">
+          <div class="radar-group-head">
+            <h3 class="radar-group-title"><span aria-hidden="true">${g.icon}</span><span>${esc(g.title)}</span></h3>
+            <span class="radar-group-sub ltr">${esc(g.sub)} (${syms.length})</span>
+          </div>
+          ${bodyHtml}
+        </section>
+      `;
+    });
+
+    groupsEl.innerHTML = htmlParts.join("");
+
+    groupsEl.querySelectorAll("[data-radar-sym]").forEach((row) => {
+      row.addEventListener("click", () => {
+        const sym = row.dataset.radarSym;
+        const cand = candMap.get(sym);
+        if (cand) {
+          haptic("light");
+          openDrawer(cand, "calc");
+        } else {
+          // Open Binance Spot pair safely if coin is watch-only radar item
+          haptic("selection");
+          const pair = splitSymbol(sym);
+          const binancePair = pair.quote ? `${pair.base}_${pair.quote}` : sym;
+          openExternalLink(`https://www.binance.com/en/trade/${encodeURIComponent(binancePair)}?type=spot`);
+        }
+      });
+    });
+  }
+
+  // ---------------------------------------------------------------------------
+  // Rendering: Footer
+  // ---------------------------------------------------------------------------
+
+  function renderFooter(payload) {
+    const footer = document.getElementById("appFooter");
+    const meta = payload.meta || {};
+    const funnel = meta.funnel || {};
+    const fp = meta.fingerprint ? String(meta.fingerprint).slice(0, 8) : "";
+    const minVol = meta.min_volume_usd ? fmtUsdCompact(meta.min_volume_usd) : "";
+    const elapsed = isFiniteNum(meta.elapsed_seconds) ? `${meta.elapsed_seconds.toFixed(1)}ث` : "";
+
+    footer.innerHTML = `
+      <div class="footer-line">
+        ${minVol ? `<span>حد السيولة <span class="ltr num">${esc(minVol)}</span></span><span>·</span>` : ""}
+        ${funnel.usdt_trading ? `<span><span class="ltr num">${funnel.usdt_trading}</span> زوج USDT</span>` : ""}
+        ${elapsed ? `<span>·</span><span>زمن المسح ${esc(elapsed)}</span>` : ""}
+        ${fp ? `<span>·</span><span class="ltr">#${esc(fp)}</span>` : ""}
+      </div>
+      <div class="footer-line">الأرقام شاملة عمولة Spot التقريبية (<span class="ltr num">0.20%</span> ذهاباً وإياباً) · للأغراض التحليلية فقط</div>
+    `;
+  }
+
+  // ---------------------------------------------------------------------------
+  // Candidate Drawer & Risk Calculator
+  // ---------------------------------------------------------------------------
+
+  function openDrawer(candidate, tab = "calc") {
+    state.activeCandidate = candidate;
+    state.drawerTab = tab;
+
+    const backdrop = document.getElementById("drawerBackdrop");
+    backdrop.hidden = false;
+    document.body.classList.add("drawer-open");
+    // Next frame transition for smooth slide-up
+    requestAnimationFrame(() => {
+      backdrop.classList.add("is-open");
+    });
+
+    try {
+      tg?.BackButton?.show?.();
+    } catch {
+      // Ignore
+    }
+
+    renderDrawer();
+  }
+
+  function closeDrawer() {
+    const backdrop = document.getElementById("drawerBackdrop");
+    backdrop.classList.remove("is-open");
+    document.body.classList.remove("drawer-open");
+    state.activeCandidate = null;
+    try {
+      tg?.BackButton?.hide?.();
+    } catch {
+      // Ignore
+    }
+    setTimeout(() => {
+      if (!state.activeCandidate) backdrop.hidden = true;
+    }, 240);
+  }
+
+  function renderDrawer() {
+    const c = state.activeCandidate;
+    if (!c) return;
+
+    const meta = state.payload?.meta || {};
+    const htf = meta.htf || "1D";
+    const minRr = toNum(meta.min_rr_net, 2.2);
+    const counterHtf = isCounterHtf(c, htf);
+    const chasing = isChasing(c, minRr);
+    const { base, quote } = splitSymbol(c.symbol);
+    const setupText = SETUP_MAP[c.setup] || c.setup || "مراقبة";
+
+    // Header
+    document.getElementById("drawerHeaderInfo").innerHTML = `
+      <div class="drawer-title-row">
+        <h2 id="drawerTitle" class="drawer-title ltr">${esc(base)}${quote ? `<span class="sym-quote">/${esc(quote)}</span>` : ""}</h2>
+        <span class="score-pill ltr ${c.score >= 6 ? "score-high" : c.score >= 4 ? "score-mid" : "score-low"}">${toNum(c.score)}/7</span>
+        ${counterHtf ? `<span class="tag tag-danger">⚠️ عكس <span class="ltr">${esc(htf)}</span></span>` : ""}
+        ${chasing ? `<span class="tag tag-warn">⚠️ مطاردة</span>` : ""}
+      </div>
+      <div class="drawer-sub">
+        <span>${esc(setupText)}</span>
+        <span>·</span>
+        <span>سعر الإغلاق <strong class="ltr num">${esc(fmtPrice(c.price))}</strong></span>
+      </div>
+    `;
+
+    // Inner tabs state
+    document.getElementById("drawerTabCalc").classList.toggle("is-active", state.drawerTab === "calc");
+    document.getElementById("drawerTabCalc").setAttribute("aria-selected", String(state.drawerTab === "calc"));
+    document.getElementById("drawerTabDetails").classList.toggle("is-active", state.drawerTab === "details");
+    document.getElementById("drawerTabDetails").setAttribute("aria-selected", String(state.drawerTab === "details"));
+
+    const bodyEl = document.getElementById("drawerBody");
+    if (state.drawerTab === "calc") {
+      renderRiskCalculator(bodyEl, c, htf, counterHtf, chasing);
+    } else {
+      renderCandidateDetails(bodyEl, c, htf, minRr);
+    }
+    bodyEl.scrollTop = 0;
+  }
+
+  function getEntryBasisPrice(plan, basis) {
+    const eLo = Array.isArray(plan.entry_zone) ? toNum(plan.entry_zone[0]) : 0;
+    const eHi = Array.isArray(plan.entry_zone) ? toNum(plan.entry_zone[1]) : 0;
+    if (basis === "high" && eHi > 0) return eHi;
+    if (basis === "low" && eLo > 0) return eLo;
+    if (basis === "live" && isFiniteNum(plan.live_mid_price) && plan.live_mid_price > 0) {
+      return plan.live_mid_price;
+    }
+    return eLo > 0 && eHi > 0 ? 0.5 * (eLo + eHi) : eHi || eLo || 0;
+  }
+
+  function computeRiskMetrics(c, counterHtf) {
+    const plan = c.plan || {};
+    const cfg = state.calc;
+    const entryPrice = getEntryBasisPrice(plan, cfg.entryBasis);
+    const inv = toNum(plan.invalidation, 0);
+    const t1 = Array.isArray(plan.targets) ? toNum(plan.targets[0], 0) : 0;
+    const t2 = Array.isArray(plan.targets) ? toNum(plan.targets[1], 0) : 0;
+    const dca = Array.isArray(plan.dca_split) && plan.dca_split.length === 2
+      ? [toNum(plan.dca_split[0], 50), toNum(plan.dca_split[1], 50)]
+      : [50, 50];
+
+    const riskPct = counterHtf ? toNum(cfg.riskPctCounter, 0.5) : toNum(cfg.riskPctNormal, 1.0);
+    const fixedLoss = counterHtf ? toNum(cfg.fixedLossCounter, 5) : toNum(cfg.fixedLossNormal, 10);
+    const balance = Math.max(0, toNum(cfg.balance, 1000));
+    const t1ExitPct = counterHtf ? toNum(cfg.t1ExitCounter, 70) : toNum(cfg.t1ExitNormal, 50);
+    const t2ExitPct = Math.max(0, 100 - t1ExitPct);
+
+    const targetMaxLoss = cfg.mode === "fixed" ? Math.max(0, fixedLoss) : balance * (Math.max(0, riskPct) / 100);
+
+    if (entryPrice <= 0 || inv <= 0 || entryPrice <= inv) {
+      return { valid: false, reason: "سعر الدخول المختار يجب أن يكون أعلى من سعر الإبطال." };
+    }
+
+    const riskRaw = (entryPrice - inv) / entryPrice;
+    const riskWithFee = riskRaw + SPOT_ROUND_TRIP_FEE;
+    const rawOrderSize = targetMaxLoss / riskWithFee;
+
+    const exceedsBalance = cfg.mode === "percent" && balance > 0 && rawOrderSize > balance;
+    const isClamped = exceedsBalance && cfg.clampToBalance;
+    const orderSizeUsd = isClamped ? balance : rawOrderSize;
+
+    const actualLossUsd = orderSizeUsd * riskWithFee;
+    const feeTotalUsd = orderSizeUsd * SPOT_ROUND_TRIP_FEE;
+    const qtyTotal = orderSizeUsd / entryPrice;
+
+    const eLo = Array.isArray(plan.entry_zone) ? toNum(plan.entry_zone[0], entryPrice) : entryPrice;
+    const eHi = Array.isArray(plan.entry_zone) ? toNum(plan.entry_zone[1], entryPrice) : entryPrice;
+    const dca1Usd = orderSizeUsd * (dca[0] / 100);
+    const dca2Usd = orderSizeUsd * (dca[1] / 100);
+
+    const t1Usd = orderSizeUsd * (t1ExitPct / 100);
+    const t2Usd = orderSizeUsd * (t2ExitPct / 100);
+    const t1NetPnl = t1Usd * (((t1 - entryPrice) / entryPrice) - SPOT_ROUND_TRIP_FEE);
+    const t2NetPnl = t2Usd * (((t2 - entryPrice) / entryPrice) - SPOT_ROUND_TRIP_FEE);
+    const totalNetPnl = t1NetPnl + t2NetPnl;
+
+    // Breakeven scenario: T1 hits, then remaining T2 stops out at entry (minus fee)
+    const t2BreakevenPnl = -t2Usd * SPOT_ROUND_TRIP_FEE;
+    const t1AndBeNet = t1NetPnl + t2BreakevenPnl;
+
+    const blendedRr = actualLossUsd > 0 ? totalNetPnl / actualLossUsd : 0;
+
+    return {
+      valid: true,
+      entryPrice,
+      eLo,
+      eHi,
+      inv,
+      t1,
+      t2,
+      dca,
+      t1ExitPct,
+      t2ExitPct,
+      riskPct,
+      fixedLoss,
+      balance,
+      targetMaxLoss,
+      actualLossUsd,
+      feeTotalUsd,
+      riskWithFeePct: riskWithFee * 100,
+      rawOrderSize,
+      orderSizeUsd,
+      exceedsBalance,
+      isClamped,
+      qtyTotal,
+      dca1Usd,
+      dca2Usd,
+      t1Usd,
+      t2Usd,
+      t1NetPnl,
+      t2NetPnl,
+      totalNetPnl,
+      t1AndBeNet,
+      blendedRr,
+    };
+  }
+
+  function renderRiskCalculator(container, c, htf, counterHtf, chasing) {
+    const cfg = state.calc;
+    const plan = c.plan || {};
+    const riskPct = counterHtf ? cfg.riskPctCounter : cfg.riskPctNormal;
+    const fixedLoss = counterHtf ? cfg.fixedLossCounter : cfg.fixedLossNormal;
+    const t1ExitPct = counterHtf ? cfg.t1ExitCounter : cfg.t1ExitNormal;
+    const hasLive = isFiniteNum(plan.live_mid_price) && plan.live_mid_price > toNum(plan.invalidation, 0);
+
+    const riskPresets = [0.25, 0.5, 1.0, 1.5, 2.0];
+    const t1Presets = [50, 70, 100];
+
+    container.innerHTML = `
+      ${
+        counterHtf
+          ? `<div class="calc-banner-warn calc-banner-danger">
+              <span>⚠️</span>
+              <span><strong>عكس اتجاه ${esc(htf)}:</strong> تم ضبط المخاطرة الافتراضية على <span class="ltr num">0.5%</span> وجني الأرباح عند T1 على <span class="ltr num">70%</span> لحماية رأس المال.</span>
+            </div>`
+          : ""
+      }
+      ${
+        chasing
+          ? `<div class="calc-banner-warn">
+              <span>⚠️</span>
+              <span>السعر الحي أعلى من منطقة الدخول. يُنصح باستخدام أوامر <strong>Limit</strong> فقط داخل النطاق لتجنب تقليص الـ R:R.</span>
+            </div>`
+          : ""
+      }
+
+      <div class="calc-section">
+        <div class="calc-sec-title">
+          <span>تحديد المخاطرة</span>
+          <small>${counterHtf ? `موصى: 0.5% (عكس ${esc(htf)})` : "موصى: 1.0% (طبيعي)"}</small>
+        </div>
+
+        <div class="mode-toggle" role="group" aria-label="طريقة حساب المخاطرة">
+          <button class="mode-btn ${cfg.mode === "percent" ? "is-active" : ""}" type="button" data-calc-mode="percent">رصيد المحفظة (%)</button>
+          <button class="mode-btn ${cfg.mode === "fixed" ? "is-active" : ""}" type="button" data-calc-mode="fixed">أقصى خسارة ثابتة ($)</button>
+        </div>
+
+        ${
+          cfg.mode === "percent"
+            ? `<div class="input-row">
+                <label class="field">
+                  <span class="field-label">رصيد المحفظة</span>
+                  <span class="field-input-wrap">
+                    <input id="calcBalance" class="field-input" type="number" inputmode="decimal" min="1" step="any" value="${esc(cfg.balance)}" />
+                    <span class="field-unit">$</span>
+                  </span>
+                </label>
+                <label class="field">
+                  <span class="field-label">نسبة المخاطرة</span>
+                  <span class="field-input-wrap">
+                    <input id="calcRiskPct" class="field-input" type="number" inputmode="decimal" min="0.05" max="20" step="0.05" value="${esc(riskPct)}" />
+                    <span class="field-unit">%</span>
+                  </span>
+                </label>
+              </div>
+              <div class="preset-row">
+                ${riskPresets
+                  .map(
+                    (p) =>
+                      `<button class="preset-pill ltr ${Math.abs(toNum(riskPct) - p) < 0.001 ? "is-active" : ""}" type="button" data-risk-preset="${p}">${p}%</button>`
+                  )
+                  .join("")}
+              </div>`
+            : `<label class="field">
+                <span class="field-label">أقصى خسارة مسموحة في الصفقة (شامل العمولة)</span>
+                <span class="field-input-wrap">
+                  <input id="calcFixedLoss" class="field-input" type="number" inputmode="decimal" min="1" step="any" value="${esc(fixedLoss)}" />
+                  <span class="field-unit">$</span>
+                </span>
+              </label>`
+        }
+      </div>
+
+      <div class="calc-section">
+        <div class="calc-sec-title">
+          <span>سعر الدخول &amp; جني الأرباح عند T1</span>
+        </div>
+        <div class="preset-row" aria-label="سعر الدخول المرجعي">
+          <button class="preset-pill ${cfg.entryBasis === "mid" ? "is-active" : ""}" type="button" data-basis="mid">متوسط DCA</button>
+          <button class="preset-pill ${cfg.entryBasis === "high" ? "is-active" : ""}" type="button" data-basis="high">أعلى النطاق</button>
+          <button class="preset-pill ${cfg.entryBasis === "low" ? "is-active" : ""}" type="button" data-basis="low">أدنى النطاق</button>
+          ${hasLive ? `<button class="preset-pill ${cfg.entryBasis === "live" ? "is-active" : ""}" type="button" data-basis="live">الحي (${esc(fmtPrice(plan.live_mid_price))})</button>` : ""}
+        </div>
+        <div class="preset-row" aria-label="نسبة الخروج عند الهدف الأول">
+          <span style="font-size:11px;color:var(--tg-hint);align-self:center;margin-left:2px">خروج T1:</span>
+          ${t1Presets
+            .map(
+              (p) =>
+                `<button class="preset-pill ltr ${Number(t1ExitPct) === p ? "is-active" : ""}" type="button" data-t1-preset="${p}">${p}% / ${100 - p}%</button>`
+            )
+            .join("")}
+        </div>
+      </div>
+
+      <div id="calcResults"></div>
+    `;
+
+    const resultsEl = container.querySelector("#calcResults");
+    const updateResults = () => {
+      const m = computeRiskMetrics(c, counterHtf);
+      if (!m.valid) {
+        resultsEl.innerHTML = `<div class="calc-banner-warn calc-banner-danger"><span>⚠️</span><span>${esc(m.reason)}</span></div>`;
+        return;
+      }
+
+      const pctOfBal = m.balance > 0 && cfg.mode === "percent" ? (m.orderSizeUsd / m.balance) * 100 : null;
+      const { base } = splitSymbol(c.symbol);
+
+      resultsEl.innerHTML = `
+        <div class="calc-section">
+          <div class="calc-hero">
+            <div class="calc-hero-main">
+              <span class="calc-hero-label">حجم الصفقة (Spot USDT)</span>
+              <span class="calc-hero-val ltr">${esc(fmtUsd(m.orderSizeUsd, 2))}</span>
+              <span class="calc-hero-sub ltr">${esc(fmtQty(m.qtyTotal))} ${esc(base)}${pctOfBal !== null ? ` · ${pctOfBal.toFixed(0)}% of balance` : ""}</span>
+            </div>
+            <div style="text-align:left">
+              <div class="calc-hero-label">المخاطرة عند الإبطال</div>
+              <div class="pnl-neg ltr num" style="font-size:15px">${esc(fmtUsd(-m.actualLossUsd, 2))}</div>
+              <div class="calc-hero-sub ltr">-${m.riskWithFeePct.toFixed(2)}% (incl. fee)</div>
+            </div>
+          </div>
+
+          ${
+            m.exceedsBalance
+              ? `<label class="clamp-toggle">
+                  <span>الحجم المطلوب (<span class="ltr num">${esc(fmtUsd(m.rawOrderSize, 0))}</span>) يتجاوز رصيدك — تقييد بالرصيد المتاح؟</span>
+                  <input id="calcClamp" type="checkbox" ${cfg.clampToBalance ? "checked" : ""} />
+                </label>`
+              : ""
+          }
+
+          <div class="calc-sec-title" style="margin-top:2px">
+            <span>تقسيم الدخول (DCA)</span>
+            <span class="ltr num" style="font-size:11px;color:var(--tg-hint)">${m.dca[0]}/${m.dca[1]}</span>
+          </div>
+          <div class="split-list">
+            <div class="split-row">
+              <div class="split-row-left">
+                <span class="split-row-title">الدفعة 1 (${m.dca[0]}%)</span>
+                <span class="split-row-sub">سعر Limit: <span class="ltr num">${esc(fmtPrice(m.eHi))}</span></span>
+              </div>
+              <div class="split-row-right">
+                <span class="ltr">${esc(fmtUsd(m.dca1Usd, 2))}</span>
+                <span class="split-row-sub ltr">${esc(fmtQty(m.eHi > 0 ? m.dca1Usd / m.eHi : 0))} ${esc(base)}</span>
+              </div>
+            </div>
+            <div class="split-row">
+              <div class="split-row-left">
+                <span class="split-row-title">الدفعة 2 (${m.dca[1]}%)</span>
+                <span class="split-row-sub">سعر Limit: <span class="ltr num">${esc(fmtPrice(m.eLo))}</span></span>
+              </div>
+              <div class="split-row-right">
+                <span class="ltr">${esc(fmtUsd(m.dca2Usd, 2))}</span>
+                <span class="split-row-sub ltr">${esc(fmtQty(m.eLo > 0 ? m.dca2Usd / m.eLo : 0))} ${esc(base)}</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="calc-sec-title" style="margin-top:2px">
+            <span>صافي الربح والخسارة المتوقع (P&amp;L)</span>
+            <span class="ltr num" style="font-size:11px;color:var(--tg-hint)">Fee ~${esc(fmtUsd(m.feeTotalUsd, 2))}</span>
+          </div>
+          <div class="split-list">
+            <div class="split-row">
+              <div class="split-row-left">
+                <span class="split-row-title">الهدف الأول T1 (${m.t1ExitPct}%)</span>
+                <span class="split-row-sub">عند <span class="ltr num">${esc(fmtPrice(m.t1))}</span></span>
+              </div>
+              <div class="split-row-right">
+                <span class="ltr ${m.t1NetPnl >= 0 ? "pnl-pos" : "pnl-neg"}">${m.t1NetPnl >= 0 ? "+" : ""}${esc(fmtUsd(m.t1NetPnl, 2))}</span>
+                <span class="split-row-sub ltr">${esc(fmtUsd(m.t1Usd, 0))} exit</span>
+              </div>
+            </div>
+            ${
+              m.t2ExitPct > 0
+                ? `<div class="split-row">
+                    <div class="split-row-left">
+                      <span class="split-row-title">الهدف الثاني T2 (${m.t2ExitPct}%)</span>
+                      <span class="split-row-sub">عند <span class="ltr num">${esc(fmtPrice(m.t2))}</span></span>
+                    </div>
+                    <div class="split-row-right">
+                      <span class="ltr ${m.t2NetPnl >= 0 ? "pnl-pos" : "pnl-neg"}">${m.t2NetPnl >= 0 ? "+" : ""}${esc(fmtUsd(m.t2NetPnl, 2))}</span>
+                      <span class="split-row-sub ltr">${esc(fmtUsd(m.t2Usd, 0))} exit</span>
+                    </div>
+                  </div>`
+                : ""
+            }
+            <div class="split-row" style="background:var(--surface-2);border-color:var(--border-strong)">
+              <div class="split-row-left">
+                <span class="split-row-title">إجمالي صافي الربح (T1 + T2)</span>
+                <span class="split-row-sub">العائد الصافي الفعلي: <span class="ltr num">${m.blendedRr.toFixed(2)}R</span></span>
+              </div>
+              <div class="split-row-right">
+                <span class="ltr ${m.totalNetPnl >= 0 ? "pnl-pos" : "pnl-neg"}" style="font-size:14px">${m.totalNetPnl >= 0 ? "+" : ""}${esc(fmtUsd(m.totalNetPnl, 2))}</span>
+                ${
+                  m.t2ExitPct > 0
+                    ? `<span class="split-row-sub">T1+تأمين دخول: <span class="ltr">${m.t1AndBeNet >= 0 ? "+" : ""}${esc(fmtUsd(m.t1AndBeNet, 2))}</span></span>`
+                    : ""
+                }
+              </div>
+            </div>
+          </div>
+        </div>
+      `;
+
+      const clampEl = resultsEl.querySelector("#calcClamp");
+      if (clampEl) {
+        clampEl.addEventListener("change", () => {
+          state.calc.clampToBalance = clampEl.checked;
+          savePrefs();
+          updateResults();
+        });
+      }
+    };
+
+    // Wire inputs
+    container.querySelectorAll("[data-calc-mode]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        haptic("selection");
+        state.calc.mode = btn.dataset.calcMode;
+        savePrefs();
+        renderDrawer();
+      });
+    });
+
+    const balInput = container.querySelector("#calcBalance");
+    if (balInput) {
+      balInput.addEventListener("input", () => {
+        state.calc.balance = Math.max(0, Number(balInput.value) || 0);
+        savePrefs();
+        updateResults();
+      });
+    }
+
+    const riskInput = container.querySelector("#calcRiskPct");
+    if (riskInput) {
+      riskInput.addEventListener("input", () => {
+        const val = Math.max(0, Math.min(20, Number(riskInput.value) || 0));
+        if (counterHtf) state.calc.riskPctCounter = val;
+        else state.calc.riskPctNormal = val;
+        savePrefs();
+        container.querySelectorAll("[data-risk-preset]").forEach((p) => {
+          p.classList.toggle("is-active", Math.abs(Number(p.dataset.riskPreset) - val) < 0.001);
+        });
+        updateResults();
+      });
+    }
+
+    const fixedInput = container.querySelector("#calcFixedLoss");
+    if (fixedInput) {
+      fixedInput.addEventListener("input", () => {
+        const val = Math.max(0, Number(fixedInput.value) || 0);
+        if (counterHtf) state.calc.fixedLossCounter = val;
+        else state.calc.fixedLossNormal = val;
+        savePrefs();
+        updateResults();
+      });
+    }
+
+    container.querySelectorAll("[data-risk-preset]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        haptic("selection");
+        const val = Number(btn.dataset.riskPreset);
+        if (counterHtf) state.calc.riskPctCounter = val;
+        else state.calc.riskPctNormal = val;
+        savePrefs();
+        renderDrawer();
+      });
+    });
+
+    container.querySelectorAll("[data-basis]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        haptic("selection");
+        state.calc.entryBasis = btn.dataset.basis;
+        savePrefs();
+        renderDrawer();
+      });
+    });
+
+    container.querySelectorAll("[data-t1-preset]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        haptic("selection");
+        const val = Number(btn.dataset.t1Preset);
+        if (counterHtf) state.calc.t1ExitCounter = val;
+        else state.calc.t1ExitNormal = val;
+        savePrefs();
+        renderDrawer();
+      });
+    });
+
+    updateResults();
+  }
+
+  function renderCandidateDetails(container, c, htf, minRr) {
+    const plan = c.plan || {};
+    const depth = c.depth || {};
+    const mtf = c.mtf || {};
+    const checks = c.score_checks || {};
+    const { svg: bigSpark, pctChange: sparkPct } = buildSparklineSvg(c.sparkline_48, { width: 320, height: 76 });
+    const pair = splitSymbol(c.symbol);
+    const binanceUrl = `https://www.binance.com/en/trade/${encodeURIComponent(pair.quote ? `${pair.base}_${pair.quote}` : c.symbol)}?type=spot`;
+
+    const warnings = [];
+    if (plan.htf_ceiling?.price != null) {
+      warnings.push(`قاع سحابة <span class="ltr">${esc(htf)}</span> عند <span class="ltr num">${esc(fmtPrice(plan.htf_ceiling.price))}</span> ${plan.htf_ceiling.before_t1 ? "قبل T1" : "قبل T2"}`);
+    }
+    if (plan.nearby_resistance?.price != null) {
+      warnings.push(`مقاومة قريبة عند <span class="ltr num">${esc(fmtPrice(plan.nearby_resistance.price))}</span> (<span class="ltr num">${esc(fmtPct(plan.nearby_resistance.dist_pct, 1))}</span>)`);
+    }
+    if (plan.ask_wall_blocking && plan.blocking_ask_wall?.price != null) {
+      warnings.push(`جدار بيع عند <span class="ltr num">${esc(fmtPrice(plan.blocking_ask_wall.price))}</span> (<span class="ltr num">${esc(fmtUsdCompact(plan.blocking_ask_wall.usdt))}</span>) قبل T1`);
+    }
+
+    const cov = toNum(depth.coverage_pct, 0);
+    const covLbl = cov >= 1.9 ? "±2%" : `±${cov.toFixed(2)}%`;
+
+    container.innerHTML = `
+      <div class="drawer-spark-wrap">
+        <div class="calc-sec-title" style="margin-bottom:6px">
+          <span>حركة آخر 48 شمعة</span>
+          <span class="ltr num ${isFiniteNum(sparkPct) ? (sparkPct >= 0 ? "delta-up" : "delta-down") : ""}">${sparkPct !== null ? esc(fmtPct(sparkPct, 2)) : "—"}</span>
+        </div>
+        ${bigSpark}
+      </div>
+
+      ${
+        warnings.length
+          ? `<div class="calc-banner-warn">
+              <span>⚠️</span>
+              <span>${warnings.join(" · ")}</span>
+            </div>`
+          : ""
+      }
+
+      <div class="calc-section">
+        <div class="calc-sec-title">
+          <span>قائمة التحقق (${toNum(c.score)}/7)</span>
+          <small>الحد الأدنى لـ R:R: ${minRr.toFixed(1)}</small>
+        </div>
+        <div class="checks-grid">
+          ${Object.entries(SCORE_CHECK_LABELS)
+            .map(([key, label]) => {
+              const ok = Boolean(checks[key]);
+              return `<div class="check-item ${ok ? "is-ok" : "is-fail"}">
+                <span class="check-dot">${ok ? "✓" : "✕"}</span>
+                <span>${esc(label)}</span>
+              </div>`;
+            })
+            .join("")}
+        </div>
+      </div>
+
+      <div class="calc-section">
+        <div class="calc-sec-title"><span>المؤشرات والقوة النسبية</span></div>
+        <div class="kv-list">
+          <div class="kv-row"><span class="kv-k">الإطار الأكبر (<span class="ltr">${esc(htf)}</span>)</span><span class="kv-v">${esc((CLOUD_POS_MAP[mtf.cloud_pos] || CLOUD_POS_MAP.UNKNOWN).label)} ${isFiniteNum(mtf.rsi) ? `<span class="ltr num">(RSI ${mtf.rsi.toFixed(1)})</span>` : ""}</span></div>
+          <div class="kv-row"><span class="kv-k">RSI / RVOL</span><span class="kv-v ltr">${isFiniteNum(c.rsi) ? c.rsi.toFixed(1) : "—"} / ${isFiniteNum(c.rvol) ? c.rvol.toFixed(2) : "—"}</span></div>
+          <div class="kv-row"><span class="kv-k">حالة الزخم (Squeeze)</span><span class="kv-v">${esc(MOM_STATE_MAP[c.squeeze?.mom_state] || "—")}${c.squeeze?.in_squeeze ? " · مضغوط" : ""}</span></div>
+          <div class="kv-row"><span class="kv-k">القوة مقابل BTC (7ي / 24س)</span><span class="kv-v ltr">${esc(fmtPct(c.rs?.rs_7d_pct, 2))} / ${esc(fmtPct(c.rs?.rs_24h_pct, 2))}</span></div>
+          <div class="kv-row"><span class="kv-k">القوة مقابل ETH (7ي)</span><span class="kv-v ltr">${esc(fmtPct(c.rs?.rs_eth_7d_pct, 2))}</span></div>
+          <div class="kv-row"><span class="kv-k"><span class="ltr">R:R (T1 / T2)</span> · مدمج</span><span class="kv-v ltr">${isFiniteNum(plan.rr_t1_net) ? plan.rr_t1_net.toFixed(2) : "—"} / ${isFiniteNum(plan.rr_net) ? plan.rr_net.toFixed(2) : "—"} / ${isFiniteNum(plan.rr_blended_net) ? plan.rr_blended_net.toFixed(2) : "—"}</span></div>
+          <div class="kv-row"><span class="kv-k">مصدر الأهداف</span><span class="kv-v">${esc(plan.targets_source === "LIQUIDITY" ? "مستويات سيولة" : plan.targets_source === "MIXED" ? "مختلط" : "ATR")}</span></div>
+        </div>
+      </div>
+
+      ${
+        depth.ok
+          ? `<div class="calc-section">
+              <div class="calc-sec-title"><span>عمق دفتر الطلبات (${esc(covLbl)})</span></div>
+              <div class="kv-list">
+                <div class="kv-row"><span class="kv-k">نسبة الشراء / البيع</span><span class="kv-v ltr">${isFiniteNum(depth.bid_ask_ratio) ? `${depth.bid_ask_ratio.toFixed(2)}x` : "—"}</span></div>
+                <div class="kv-row"><span class="kv-k">السبريد</span><span class="kv-v ltr">${isFiniteNum(depth.spread_pct) ? `${depth.spread_pct.toFixed(3)}%` : "—"}</span></div>
+                <div class="kv-row"><span class="kv-k">سيولة الشراء / البيع (±2%)</span><span class="kv-v ltr">${esc(fmtUsdCompact(depth.bid_usdt_2pct))} / ${esc(fmtUsdCompact(depth.ask_usdt_2pct))}</span></div>
+                ${depth.bid_wall?.price ? `<div class="kv-row"><span class="kv-k">أكبر جدار شراء</span><span class="kv-v ltr">${esc(fmtPrice(depth.bid_wall.price))} (${esc(fmtUsdCompact(depth.bid_wall.usdt))})</span></div>` : ""}
+                ${depth.ask_wall?.price ? `<div class="kv-row"><span class="kv-k">أكبر جدار بيع</span><span class="kv-v ltr">${esc(fmtPrice(depth.ask_wall.price))} (${esc(fmtUsdCompact(depth.ask_wall.usdt))})</span></div>` : ""}
+              </div>
+            </div>`
+          : ""
+      }
+
+      <a id="binanceOpenLink" class="binance-link" href="${esc(binanceUrl)}" target="_blank" rel="noopener noreferrer">
+        <span>فتح <span class="ltr">${esc(c.symbol)}</span> على Binance Spot</span>
+        <span aria-hidden="true">↗</span>
+      </a>
+    `;
+
+    const link = container.querySelector("#binanceOpenLink");
+    if (link) {
+      link.addEventListener("click", (e) => {
+        e.preventDefault();
+        openExternalLink(binanceUrl);
+      });
+    }
+  }
+
+  // ---------------------------------------------------------------------------
+  // Data Loading & Demo Preview Fallback
+  // ---------------------------------------------------------------------------
+
+  function showView(view) {
+    document.getElementById("loadingState").hidden = view !== "loading";
+    document.getElementById("errorState").hidden = view !== "error";
+    document.getElementById("mainContent").hidden = view !== "main";
+  }
+
+  function renderAll(payload, isPreview = false) {
+    state.payload = payload;
+    state.isPreview = isPreview;
+
+    const meta = payload.meta || {};
+    document.getElementById("metaTimeframes").textContent = `${meta.timeframe || "4H"} + ${meta.htf || "1D"}`;
+
+    const schemaBadge = document.getElementById("schemaBadge");
+    if (payload.schema_version) {
+      schemaBadge.textContent = `v${payload.schema_version}`;
+      schemaBadge.hidden = false;
+    }
+
+    document.getElementById("previewBanner").hidden = !isPreview;
+
+    renderWeather(payload);
+    renderCandidates(payload);
+    renderRadar(payload);
+    renderFooter(payload);
+    showView("main");
+  }
+
+  async function loadRadarData({ spin = false } = {}) {
+    const refreshBtn = document.getElementById("refreshBtn");
+    if (spin) refreshBtn.classList.add("is-spinning");
+    if (!state.payload) showView("loading");
+
+    try {
+      const url = `${DATA_URL}?_=${Date.now()}`;
+      const res = await fetch(url, { cache: "no-store" });
+      if (!res.ok) {
+        throw new Error(`HTTP ${res.status} ${res.statusText || ""}`.trim());
+      }
+      const data = await res.json();
+      if (!data || typeof data !== "object" || !data.market_regime) {
+        throw new Error("بنية ملف JSON غير متوقعة (حقل market_regime مفقود).");
+      }
+      renderAll(data, false);
+    } catch (err) {
+      document.getElementById("errorDetails").textContent =
+        `URL: ${DATA_URL}\nError: ${err?.message || String(err)}`;
+      document.getElementById("errorMessage").innerHTML =
+        `تعذر قراءة الملف <span class="code-inline ltr">${esc(DATA_URL)}</span>. قد يكون الماسح لم يُصدر البيانات بعد أو الملف غير موجود على الخادم.`;
+      showView("error");
+    } finally {
+      if (spin) setTimeout(() => refreshBtn.classList.remove("is-spinning"), 350);
+    }
+  }
+
+  function makeDemoSpark(start, drift, vol, count = 48) {
+    const out = [];
+    let p = start;
+    for (let i = 0; i < count; i++) {
+      const wave = Math.sin(i * 0.42) * vol + Math.cos(i * 0.19) * vol * 0.55;
+      p = p * (1 + drift / count + wave);
+      out.push(Number(p.toPrecision(5)));
+    }
+    return out;
+  }
+
+  function buildDemoPayload() {
+    const now = new Date();
+    const closeUtc = new Date(Math.floor(now.getTime() / (4 * 3600 * 1000)) * 4 * 3600 * 1000);
+    return {
+      schema_version: "1.3.0",
+      meta: {
+        generated_at_utc: now.toISOString(),
+        candle_close_utc: closeUtc.toISOString(),
+        candle_close_eet_hm: formatEetHm(closeUtc.toISOString()),
+        candle_age_ar: computeAgeAr(closeUtc.toISOString()),
+        timeframe: "4H",
+        htf: "1D",
+        min_volume_usd: 5000000,
+        min_rr_net: 2.2,
+        elapsed_seconds: 14.2,
+        fingerprint: "demo8f3a19",
+        funnel: { usdt_trading: 392, liquid_candidates: 86, scanned: 40, setup_pool: 9, depth_checked: 6 },
+      },
+      market_regime: {
+        gate: "SELECTIVE",
+        reason_ar: "انتقائي — يشترط التفوق على BTC",
+        btc: { close: 94250.5, change_24h_pct: 1.42, cloud_pos: "ABOVE", cloud_bottom: 91200, cloud_top: 93100, rsi: 56.4, rvol: 1.18 },
+        eth_btc: { available: true, close: 0.03642, cloud_pos: "INSIDE", rsi: 51.2, change_7d_pct: 1.85, alt_appetite: "MIXED", htf_cloud_pos: "BELOW", htf_rsi: 46.8, htf_change_7d_pct: -0.9 },
+        breadth_above_cloud_pct: 42.5,
+        breadth_inside_cloud_pct: 25.0,
+        breadth_below_cloud_pct: 32.5,
+        breadth_squeeze_pct: 30.0,
+      },
+      decision: {
+        status: "BUY_STAGED",
+        execution_mode: "LIMIT_ONLY",
+        primary_symbol: "SOLUSDT",
+        reason_ar: "اكتملت شروط SOLUSDT (6/7) — دخول Limit فقط لتجنب المطاردة",
+      },
+      candidates: [
+        {
+          symbol: "SOLUSDT",
+          is_watchlist: true,
+          delta_status: "NEW",
+          verdict: "BUY_STAGED",
+          setup: "SPRING",
+          score: 6,
+          score_checks: { structure: true, rs_positive: true, rvol_ok: true, mtf_ok: true, depth_ok: true, rr_ok: true, trigger_closed: false },
+          price: 196.4,
+          change_24h_pct: 3.18,
+          rsi: 58.2,
+          rvol: 1.62,
+          is_volume_climax: false,
+          cloud_pos: "ABOVE",
+          squeeze: { in_squeeze: false, mom_state: "bull_rising", bars_in_state: 3 },
+          rs: { rs_24h_pct: 1.76, rs_7d_pct: 4.85, rs_eth_7d_pct: 2.95 },
+          mtf: { available: true, trend: "BULLISH", cloud_pos: "ABOVE", rsi: 57.1 },
+          depth: { ok: true, mid_price: 197.45, spread_pct: 0.015, coverage_pct: 2.0, bid_ask_ratio: 1.48, bid_usdt_2pct: 4250000, ask_usdt_2pct: 2870000, bid_wall: { price: 193.2, usdt: 980000 }, ask_wall: { price: 205.0, usdt: 640000 } },
+          plan: {
+            entry_zone: [192.6, 196.4],
+            invalidation: 186.9,
+            risk_pct: 4.1,
+            targets: [208.5, 224.0],
+            target_1_pct: 7.2,
+            target_2_pct: 15.2,
+            targets_source: "LIQUIDITY",
+            rr_t1_net: 1.71,
+            rr_net: 3.65,
+            rr_blended_net: 2.68,
+            live_mid_price: 197.45,
+            live_risk_pct: 5.54,
+            live_rr_t1_net: 0.97,
+            live_rr_net: 2.06,
+            live_rr_blended_net: 1.52,
+            price_above_entry: true,
+            dca_split: [40, 60],
+            nearby_resistance: { price: 202.5, dist_pct: 3.1 },
+            missing_trigger_ar: "",
+          },
+          sparkline_48: makeDemoSpark(185.0, 0.06, 0.008),
+        },
+        {
+          symbol: "ARBUSDT",
+          is_watchlist: false,
+          delta_status: "UP",
+          verdict: "WAIT_TRIGGER",
+          setup: "ABSORPTION",
+          score: 5,
+          score_checks: { structure: true, rs_positive: true, rvol_ok: true, mtf_ok: true, depth_ok: true, rr_ok: false, trigger_closed: false },
+          price: 0.8842,
+          change_24h_pct: 1.94,
+          rsi: 52.6,
+          rvol: 1.31,
+          is_volume_climax: false,
+          cloud_pos: "INSIDE",
+          squeeze: { in_squeeze: true, mom_state: "bear_rising", bars_in_state: 5 },
+          rs: { rs_24h_pct: 0.52, rs_7d_pct: 2.15, rs_eth_7d_pct: 0.3 },
+          mtf: { available: true, trend: "BEARISH_SOFT", cloud_pos: "BELOW", rsi: 43.2 },
+          depth: { ok: true, mid_price: 0.8845, spread_pct: 0.032, coverage_pct: 2.0, bid_ask_ratio: 1.12, bid_usdt_2pct: 1180000, ask_usdt_2pct: 1050000 },
+          plan: {
+            entry_zone: [0.861, 0.8842],
+            invalidation: 0.829,
+            risk_pct: 5.2,
+            targets: [0.945, 1.032],
+            target_1_pct: 8.3,
+            target_2_pct: 18.3,
+            targets_source: "MIXED",
+            rr_t1_net: 1.56,
+            rr_net: 3.48,
+            rr_blended_net: 2.52,
+            live_mid_price: 0.8845,
+            price_above_entry: false,
+            dca_split: [40, 60],
+            htf_ceiling: { price: 0.962, dist_pct: 8.8, before_t1: false },
+            missing_trigger_ar: "إغلاق شمعة تأكيد فوق Tenkan",
+          },
+          sparkline_48: makeDemoSpark(0.84, 0.05, 0.011),
+        },
+        {
+          symbol: "SUIUSDT",
+          is_watchlist: true,
+          delta_status: "SAME",
+          verdict: "WAIT_TRIGGER",
+          setup: "PRE_BREAKOUT",
+          score: 5,
+          score_checks: { structure: false, rs_positive: true, rvol_ok: true, mtf_ok: true, depth_ok: true, rr_ok: true, trigger_closed: true },
+          price: 4.182,
+          change_24h_pct: -0.64,
+          rsi: 54.0,
+          rvol: 1.05,
+          is_volume_climax: false,
+          cloud_pos: "ABOVE",
+          squeeze: { in_squeeze: true, mom_state: "bull_rising", bars_in_state: 6 },
+          rs: { rs_24h_pct: -2.06, rs_7d_pct: 6.4, rs_eth_7d_pct: 4.5 },
+          mtf: { available: true, trend: "BULLISH", cloud_pos: "ABOVE", rsi: 61.0 },
+          depth: { ok: true, mid_price: 4.183, spread_pct: 0.022, coverage_pct: 2.0, bid_ask_ratio: 0.96, bid_usdt_2pct: 1840000, ask_usdt_2pct: 1915000 },
+          plan: {
+            entry_zone: [4.085, 4.182],
+            invalidation: 3.94,
+            risk_pct: 4.9,
+            targets: [4.46, 4.82],
+            target_1_pct: 7.9,
+            target_2_pct: 16.6,
+            targets_source: "ATR_PROJECTED",
+            rr_t1_net: 1.57,
+            rr_net: 3.35,
+            rr_blended_net: 2.46,
+            live_mid_price: 4.183,
+            price_above_entry: false,
+            dca_split: [50, 50],
+            missing_trigger_ar: "اختراق قمة السحابة بفوليوم 1.3x",
+          },
+          sparkline_48: makeDemoSpark(4.22, -0.01, 0.009),
+        },
+      ],
+      radar_groups: {
+        accumulation_sweep: ["SOLUSDT", "ARBUSDT", "OPUSDT"],
+        fresh_breakout: ["LINKUSDT", "INJUSDT"],
+        pre_breakout_trend: ["SUIUSDT", "AVAXUSDT", "NEARUSDT"],
+        squeeze_coiling: ["SUIUSDT", "ARBUSDT", "DOTUSDT", "ATOMUSDT"],
+        top_rs_btc: ["SUIUSDT", "SOLUSDT", "LINKUSDT", "RENDERUSDT"],
+      },
+      rejected: [
+        { symbol: "DOGEUSDT", reason_ar: "ارتباط بـ SOLUSDT · 0.89" },
+        { symbol: "PEPEUSDT", reason_ar: "بعيدة +9.4% عن السحابة" },
+      ],
+      top_coins_summary: [
+        { symbol: "SOLUSDT", price: 196.4, change_24h_pct: 3.18, cloud_pos: "ABOVE", rsi: 58.2, rs_7d_pct: 4.85, is_watchlist: true },
+        { symbol: "ARBUSDT", price: 0.8842, change_24h_pct: 1.94, cloud_pos: "INSIDE", rsi: 52.6, rs_7d_pct: 2.15, squeeze_bars: 5 },
+        { symbol: "SUIUSDT", price: 4.182, change_24h_pct: -0.64, cloud_pos: "ABOVE", rsi: 54.0, rs_7d_pct: 6.4, squeeze_bars: 6, is_watchlist: true },
+        { symbol: "OPUSDT", price: 1.842, change_24h_pct: 1.12, cloud_pos: "INSIDE", rsi: 48.7, rs_7d_pct: 0.8 },
+        { symbol: "LINKUSDT", price: 24.65, change_24h_pct: 4.1, cloud_pos: "ABOVE", rsi: 61.3, rs_7d_pct: 3.9 },
+        { symbol: "INJUSDT", price: 26.8, change_24h_pct: 2.4, cloud_pos: "ABOVE", rsi: 55.9, rs_7d_pct: 1.4 },
+        { symbol: "AVAXUSDT", price: 39.25, change_24h_pct: 0.85, cloud_pos: "ABOVE", rsi: 53.2, rs_7d_pct: 1.1 },
+        { symbol: "NEARUSDT", price: 5.72, change_24h_pct: -1.1, cloud_pos: "INSIDE", rsi: 46.5, rs_7d_pct: -0.4 },
+        { symbol: "DOTUSDT", price: 7.18, change_24h_pct: 0.35, cloud_pos: "BELOW", rsi: 44.1, rs_7d_pct: -1.8, squeeze_bars: 7 },
+        { symbol: "ATOMUSDT", price: 6.95, change_24h_pct: 0.12, cloud_pos: "BELOW", rsi: 43.0, rs_7d_pct: -2.1, squeeze_bars: 5 },
+        { symbol: "RENDERUSDT", price: 7.88, change_24h_pct: 5.2, cloud_pos: "ABOVE", rsi: 60.8, rs_7d_pct: 3.1 },
+      ],
+    };
+  }
+
+  // ---------------------------------------------------------------------------
+  // Event Binding & Boot
+  // ---------------------------------------------------------------------------
+
+  function bindEvents() {
+    // Top tabs
+    document.querySelectorAll(".seg-btn[data-tab]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const next = btn.dataset.tab;
+        if (next === state.activeTab) return;
+        haptic("selection");
+        state.activeTab = next;
+        document.querySelectorAll(".seg-btn[data-tab]").forEach((b) => {
+          const active = b.dataset.tab === next;
+          b.classList.toggle("is-active", active);
+          b.setAttribute("aria-selected", String(active));
+        });
+        document.getElementById("panelCandidates").hidden = next !== "candidates";
+        document.getElementById("panelRadar").hidden = next !== "radar";
+      });
+    });
+
+    // Refresh / retry / demo buttons
+    document.getElementById("refreshBtn").addEventListener("click", () => {
+      haptic("light");
+      loadRadarData({ spin: true });
+    });
+    document.getElementById("errorRetryBtn").addEventListener("click", () => {
+      haptic("light");
+      loadRadarData({ spin: true });
+    });
+    document.getElementById("retryLiveBtn").addEventListener("click", () => {
+      haptic("light");
+      loadRadarData({ spin: true });
+    });
+    document.getElementById("loadDemoBtn").addEventListener("click", () => {
+      haptic("medium");
+      renderAll(buildDemoPayload(), true);
+    });
+
+    // Radar search
+    const searchInput = document.getElementById("radarSearchInput");
+    const clearBtn = document.getElementById("radarSearchClear");
+    searchInput.addEventListener("input", () => {
+      state.radarSearch = searchInput.value;
+      clearBtn.hidden = !searchInput.value;
+      if (state.payload) renderRadar(state.payload);
+    });
+    clearBtn.addEventListener("click", () => {
+      searchInput.value = "";
+      state.radarSearch = "";
+      clearBtn.hidden = true;
+      if (state.payload) renderRadar(state.payload);
+      searchInput.focus();
+    });
+
+    // Drawer controls
+    document.getElementById("drawerCloseBtn").addEventListener("click", () => {
+      haptic("light");
+      closeDrawer();
+    });
+    document.getElementById("drawerBackdrop").addEventListener("click", (e) => {
+      if (e.target.id === "drawerBackdrop") closeDrawer();
+    });
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape" && state.activeCandidate) closeDrawer();
+    });
+    document.querySelectorAll(".drawer-tab-btn[data-drawer-tab]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        haptic("selection");
+        state.drawerTab = btn.dataset.drawerTab;
+        renderDrawer();
+      });
+    });
+
+    // Keyboard activation for candidate cards
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Enter" && e.target.classList?.contains("cand-card")) {
+        e.target.click();
+      }
+    });
+  }
+
+  function boot() {
+    initTelegram();
+    bindEvents();
+    loadRadarData();
+  }
+
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", boot);
+  } else {
+    boot();
+  }
+})();

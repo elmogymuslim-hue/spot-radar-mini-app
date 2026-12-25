@@ -1,0 +1,250 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#0e1621" />
+  <meta name="description" content="رادار Binance Spot Universe — واجهة تيليجرام المصغرة لعرض حالة السوق والفرص وحاسبة المخاطرة" />
+  <title>رادار Spot — Binance Universe</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none'%3E%3Crect width='24' height='24' rx='6' fill='%2317212b'/%3E%3Ccircle cx='12' cy='12' r='8' stroke='%236ab2f2' stroke-width='1.8' opacity='0.4'/%3E%3Ccircle cx='12' cy='12' r='4' stroke='%236ab2f2' stroke-width='1.8' opacity='0.75'/%3E%3Cpath d='M12 12L17.5 7' stroke='%232ecc8b' stroke-width='2' stroke-linecap='round'/%3E%3Ccircle cx='17.5' cy='7' r='2' fill='%232ecc8b'/%3E%3C/svg%3E" />
+
+  <!-- Telegram WebApp SDK -->
+  <script src="https://telegram.org/js/telegram-web-app.js"></script>
+
+  <!-- Arabic UI & Tabular Numeric Fonts -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet" />
+
+  <link rel="stylesheet" href="./style.css" />
+</head>
+<body>
+  <div id="app" class="app-shell">
+    <!-- Top Bar -->
+    <header class="topbar" aria-label="رأس التطبيق">
+      <div class="topbar-brand">
+        <div class="brand-mark" aria-hidden="true">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none">
+            <circle cx="12" cy="12" r="9" stroke="currentColor" stroke-width="1.8" opacity="0.35" />
+            <circle cx="12" cy="12" r="4.5" stroke="currentColor" stroke-width="1.8" opacity="0.7" />
+            <path d="M12 12L18.2 6.8" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
+            <circle cx="18.2" cy="6.8" r="2" fill="currentColor" />
+          </svg>
+        </div>
+        <div class="brand-text">
+          <h1 class="brand-title">رادار Spot</h1>
+          <span id="metaTimeframes" class="brand-sub ltr">—</span>
+        </div>
+      </div>
+
+      <div class="topbar-actions">
+        <span id="schemaBadge" class="schema-pill ltr" hidden>v1.3.0</span>
+        <button id="refreshBtn" class="icon-btn" type="button" aria-label="تحديث البيانات" title="تحديث البيانات">
+          <svg class="icon-refresh" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" />
+            <path d="M3 3v5h5" />
+            <path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16" />
+            <path d="M16 16h5v5" />
+          </svg>
+        </button>
+      </div>
+    </header>
+
+    <!-- Preview Mode Banner -->
+    <div id="previewBanner" class="preview-banner" hidden>
+      <div class="preview-banner-text">
+        <span>وضع المعاينة التجريبية</span>
+        <small>لم يتم العثور على <span class="ltr">./data/spot_radar_latest.json</span></small>
+      </div>
+      <button id="retryLiveBtn" class="btn-chip" type="button">إعادة المحاولة</button>
+    </div>
+
+    <!-- Loading Skeleton -->
+    <main id="loadingState" class="state-container" aria-busy="true" aria-label="جاري تحميل البيانات">
+      <div class="skeleton-card weather-skeleton">
+        <div class="skel-row">
+          <div class="skel skel-pill"></div>
+          <div class="skel skel-sm"></div>
+        </div>
+        <div class="skel skel-lg"></div>
+        <div class="skel-grid-3">
+          <div class="skel skel-box"></div>
+          <div class="skel skel-box"></div>
+          <div class="skel skel-box"></div>
+        </div>
+        <div class="skel skel-bar"></div>
+      </div>
+
+      <div class="skel skel-tabs"></div>
+
+      <div class="skeleton-card">
+        <div class="skel-row">
+          <div class="skel skel-md"></div>
+          <div class="skel skel-pill-sm"></div>
+        </div>
+        <div class="skel skel-chart"></div>
+        <div class="skel-grid-2">
+          <div class="skel skel-line"></div>
+          <div class="skel skel-line"></div>
+        </div>
+      </div>
+
+      <div class="skeleton-card">
+        <div class="skel-row">
+          <div class="skel skel-md"></div>
+          <div class="skel skel-pill-sm"></div>
+        </div>
+        <div class="skel skel-chart"></div>
+        <div class="skel-grid-2">
+          <div class="skel skel-line"></div>
+          <div class="skel skel-line"></div>
+        </div>
+      </div>
+    </main>
+
+    <!-- Error / Missing Data Fallback -->
+    <main id="errorState" class="state-container" hidden>
+      <section class="empty-card" role="alert">
+        <div class="empty-icon" aria-hidden="true">
+          <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0Z" />
+            <line x1="12" y1="9" x2="12" y2="13" />
+            <line x1="12" y1="17" x2="12.01" y2="17" />
+          </svg>
+        </div>
+        <h2 class="empty-title">تعذر تحميل بيانات الرادار</h2>
+        <p id="errorMessage" class="empty-desc">
+          تأكد من توفر الملف <span class="code-inline ltr">./data/spot_radar_latest.json</span> الناتج عن ماسح السوق، ثم أعد المحاولة.
+        </p>
+        <div class="empty-actions">
+          <button id="errorRetryBtn" class="btn-primary" type="button">إعادة المحاولة</button>
+          <button id="loadDemoBtn" class="btn-secondary" type="button">عرض بيانات تجريبية</button>
+        </div>
+        <details class="error-tech">
+          <summary>التفاصيل التقنية</summary>
+          <pre id="errorDetails" class="ltr"></pre>
+        </details>
+      </section>
+    </main>
+
+    <!-- Main App Content -->
+    <main id="mainContent" class="main-content" hidden>
+      <!-- Market Weather Card -->
+      <section id="weatherCard" class="weather-card" aria-label="طقس السوق"></section>
+
+      <!-- Segmented Navigation Tabs -->
+      <nav class="tabs-bar" aria-label="أقسام الرادار">
+        <div class="segmented" role="tablist">
+          <button
+            id="tabCandidates"
+            class="seg-btn is-active"
+            type="button"
+            role="tab"
+            aria-selected="true"
+            aria-controls="panelCandidates"
+            data-tab="candidates"
+          >
+            <span>الفرص</span>
+            <span id="candidatesCount" class="seg-count ltr">0</span>
+          </button>
+          <button
+            id="tabRadar"
+            class="seg-btn"
+            type="button"
+            role="tab"
+            aria-selected="false"
+            aria-controls="panelRadar"
+            data-tab="radar"
+          >
+            <span>الرادار</span>
+            <span id="radarCount" class="seg-count ltr">0</span>
+          </button>
+        </div>
+      </nav>
+
+      <!-- Panel: Candidates (#1-#6) -->
+      <section id="panelCandidates" class="tab-panel" role="tabpanel" aria-labelledby="tabCandidates">
+        <div id="candidatesList" class="cards-stack"></div>
+        <div id="rejectedSection" class="rejected-section" hidden></div>
+      </section>
+
+      <!-- Panel: Radar Groups -->
+      <section id="panelRadar" class="tab-panel" role="tabpanel" aria-labelledby="tabRadar" hidden>
+        <div class="radar-toolbar">
+          <div class="search-wrap">
+            <svg class="search-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="11" cy="11" r="8" />
+              <path d="m21 21-4.3-4.3" />
+            </svg>
+            <input
+              id="radarSearchInput"
+              class="search-input"
+              type="search"
+              inputmode="search"
+              placeholder="ابحث برمز العملة (مثل SOL, ETH)"
+              autocomplete="off"
+              autocapitalize="characters"
+            />
+            <button id="radarSearchClear" class="search-clear" type="button" aria-label="مسح البحث" hidden>×</button>
+          </div>
+          <div id="radarPills" class="pills-scroll" role="group" aria-label="تصفية مجموعات الرادار"></div>
+        </div>
+        <div id="radarGroupsList" class="radar-groups-stack"></div>
+      </section>
+
+      <!-- Compact Footer -->
+      <footer id="appFooter" class="app-footer"></footer>
+    </main>
+  </div>
+
+  <!-- Candidate Drawer / Bottom Sheet (with Risk Calculator & Plan Details) -->
+  <div id="drawerBackdrop" class="drawer-backdrop" hidden>
+    <div
+      id="candidateDrawer"
+      class="drawer-sheet"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="drawerTitle"
+    >
+      <div class="drawer-handle" aria-hidden="true"><span></span></div>
+
+      <header class="drawer-header">
+        <div id="drawerHeaderInfo" class="drawer-header-info"></div>
+        <button id="drawerCloseBtn" class="icon-btn icon-btn-subtle" type="button" aria-label="إغلاق">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M18 6 6 18" />
+            <path d="m6 6 12 12" />
+          </svg>
+        </button>
+      </header>
+
+      <div class="drawer-tabs" role="tablist" aria-label="أقسام تفاصيل الفرصة">
+        <button
+          id="drawerTabCalc"
+          class="drawer-tab-btn is-active"
+          type="button"
+          role="tab"
+          aria-selected="true"
+          data-drawer-tab="calc"
+        >
+          حاسبة المخاطرة
+        </button>
+        <button
+          id="drawerTabDetails"
+          class="drawer-tab-btn"
+          type="button"
+          role="tab"
+          aria-selected="false"
+          data-drawer-tab="details"
+        >
+          التفاصيل والشروط
+        </button>
+      </div>
+
+      <div id="drawerBody" class="drawer-body"></div>
+    </div>
+  </div>
+
+  <script src="./app.js"></script>
+</body>
+</html>
