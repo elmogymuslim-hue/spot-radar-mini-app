@@ -245,25 +245,62 @@
   function formatEetHm(isoStr) {
     if (!isoStr) return "";
     const dt = new Date(isoStr);
-    if (Number.isNaN(dt.getTime())) return "";
+    if (Number.isNaN(dt.getTime())) {
+      const text = String(isoStr).trim();
+      if (!text) return "";
+      if (/\b(?:AM|PM)\b/i.test(text)) {
+        return text
+          .replace(/GMT\+3|UTC\+3|\+03(?::?00)?/i, "EEST")
+          .replace(/GMT\+2|UTC\+2|\+02(?::?00)?/i, "EET");
+      }
+      const m = text.match(/^(\d{1,2}):(\d{2})(?:\s+([A-Za-z0-9+:-]+))?$/);
+      if (m) {
+        const h24 = Number(m[1]);
+        const mm = Number(m[2]);
+        if (h24 >= 0 && h24 <= 23 && mm >= 0 && mm <= 59) {
+          const h12 = h24 % 12 || 12;
+          const ampm = h24 >= 12 ? "PM" : "AM";
+          const rawTz = String(m[3] || "EET").toUpperCase();
+          const tz = /^(?:EEST|GMT\+3|UTC\+3|\+03(?::?00)?)$/.test(rawTz) ? "EEST" : "EET";
+          return `${h12}:${String(mm).padStart(2, "0")} ${ampm} ${tz}`;
+        }
+      }
+      return text;
+    }
     try {
       const parts = new Intl.DateTimeFormat("en-GB", {
         timeZone: "Africa/Cairo",
+        year: "numeric",
+        month: "2-digit",
+        day: "2-digit",
         hour: "2-digit",
         minute: "2-digit",
-        hour12: false,
-        timeZoneName: "short",
+        second: "2-digit",
+        hourCycle: "h23",
       }).formatToParts(dt);
-      const hh = parts.find((p) => p.type === "hour")?.value || "00";
-      const mm = parts.find((p) => p.type === "minute")?.value || "00";
-      const tz = parts.find((p) => p.type === "timeZoneName")?.value || "EET";
-      return `${hh}:${mm} ${tz}`;
+      const pick = (t) => Number(parts.find((p) => p.type === t)?.value ?? 0);
+      const cairoUtcMs = Date.UTC(
+        pick("year"),
+        pick("month") - 1,
+        pick("day"),
+        pick("hour"),
+        pick("minute"),
+        pick("second")
+      );
+      const offsetMin = Math.round((cairoUtcMs - dt.getTime()) / 60000);
+      const tz = offsetMin >= 150 ? "EEST" : "EET";
+      const h24 = pick("hour");
+      const h12 = h24 % 12 || 12;
+      const ampm = h24 >= 12 ? "PM" : "AM";
+      const mm = String(pick("minute")).padStart(2, "0");
+      return `${h12}:${mm} ${ampm} ${tz}`;
     } catch {
-      const eetMs = dt.getTime() + 2 * 3600 * 1000;
-      const eet = new Date(eetMs);
-      const hh = String(eet.getUTCHours()).padStart(2, "0");
+      const eet = new Date(dt.getTime() + 2 * 3600 * 1000);
+      const h24 = eet.getUTCHours();
+      const h12 = h24 % 12 || 12;
+      const ampm = h24 >= 12 ? "PM" : "AM";
       const mm = String(eet.getUTCMinutes()).padStart(2, "0");
-      return `${hh}:${mm} EET`;
+      return `${h12}:${mm} ${ampm} EET`;
     }
   }
 
@@ -434,7 +471,7 @@
     const gateInfo = GATE_MAP[regime.gate] || { label: regime.gate || "—", cls: "gate-selective" };
     const btcCloud = CLOUD_POS_MAP[btc.cloud_pos] || CLOUD_POS_MAP.UNKNOWN;
 
-    const closeEet = meta.candle_close_eet_hm || formatEetHm(meta.candle_close_utc);
+    const closeEet = formatEetHm(meta.candle_close_utc || meta.candle_close_eet_hm);
     const liveAge = computeAgeAr(meta.candle_close_utc) || meta.candle_age_ar || "";
 
     // Decision strip text
