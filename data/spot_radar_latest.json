@@ -1,12 +1,12 @@
 {
   "schema_version": "1.4.0",
   "meta": {
-    "generated_at_utc": "2026-12-27T12:09:07.622689+00:00",
-    "generated_at_eet": "2026-12-27T14:09:07.622689+02:00",
+    "generated_at_utc": "2026-12-27T13:37:50.309314+00:00",
+    "generated_at_eet": "2026-12-27T15:37:50.309314+02:00",
     "timezone": "Africa/Cairo",
     "candle_close_utc": "2026-12-27T12:00:00+00:00",
     "candle_close_eet_hm": "14:00 EET",
-    "candle_age_ar": "9د",
+    "candle_age_ar": "1.6س",
     "timeframe": "4H",
     "htf": "1D",
     "min_volume_usd": 7500000.0,
@@ -23,33 +23,31 @@
       "excluded_stable_or_lev": 15,
       "excluded_stock_or_custom": 25,
       "excluded_low_liquidity": 484,
-      "excluded_overpumped": 1,
-      "liquid_candidates": 16,
+      "excluded_overpumped": 2,
+      "liquid_candidates": 15,
       "watchlist_separate": 2,
-      "scanned": 15,
+      "scanned": 14,
       "skipped_short_history": 0,
       "skipped_pegged_or_flat": 1,
       "scan_errors": 0,
-      "setup_pool": 5,
+      "setup_pool": 4,
       "core_setup_pool": 0,
       "trend_core_pool": 0,
       "acc_core_pool": 0,
       "depth_checked": 3
     },
-    "api_calls": 32,
-    "max_used_weight_1m": 129,
-    "elapsed_seconds": 9.36,
-    "fingerprint": "911789154f00520e3d17034e46b9f7eba1174f24b5d3c12fec1df30a7b5590d7",
-    "dropped_from_prev": [
-      "SAHARAUSDT"
-    ]
+    "api_calls": 31,
+    "max_used_weight_1m": 227,
+    "elapsed_seconds": 10.46,
+    "fingerprint": "a63003bd5f439130b176fa6430b26b59c3dd6d1d852c840d49f37030cce4504b",
+    "dropped_from_prev": []
   },
   "market_regime": {
     "gate": "SELECTIVE",
     "reason_ar": "انتقائي — يشترط التفوق على BTC",
     "btc": {
       "close": 50017.82,
-      "change_24h_pct": 1.38,
+      "change_24h_pct": 0.01,
       "cloud_pos": "INSIDE",
       "cloud_bottom": 45799.53,
       "cloud_top": 50516.07,
@@ -76,10 +74,10 @@
       "htf_rsi": 57.93,
       "htf_change_7d_pct": -3.64
     },
-    "breadth_above_cloud_pct": 60.0,
-    "breadth_inside_cloud_pct": 26.7,
-    "breadth_below_cloud_pct": 13.3,
-    "breadth_squeeze_pct": 66.7
+    "breadth_above_cloud_pct": 57.1,
+    "breadth_inside_cloud_pct": 28.6,
+    "breadth_below_cloud_pct": 14.3,
+    "breadth_squeeze_pct": 64.3
   },
   "decision": {
     "status": "STAY_USDT",
@@ -109,8 +107,8 @@
         "trigger_closed": false
       },
       "price": 809.5,
-      "change_24h_pct": 0.05,
-      "quote_volume_24h": 43598490.0,
+      "change_24h_pct": -1.98,
+      "quote_volume_24h": 46060447.0,
       "rsi": 62.06,
       "rvol": 0.62,
       "is_volume_climax": false,
@@ -164,8 +162,8 @@
       "ltf": {
         "available": true,
         "timeframe": "1H",
-        "rsi": 53.3,
-        "mom_state": "bull_rising",
+        "rsi": 49.69,
+        "mom_state": "bull_falling",
         "choch_bullish": false,
         "overbought": false,
         "bearish_divergence": false,
@@ -175,30 +173,30 @@
       },
       "depth": {
         "ok": true,
-        "mid_price": 808.55,
-        "spread_pct": 0.0124,
+        "mid_price": 797.15,
+        "spread_pct": 0.0125,
         "levels": 500,
         "coverage_pct": 2.0,
         "coverage_incomplete": false,
-        "bid_cov_pct": 7.33,
-        "ask_cov_pct": 6.64,
-        "bid_usdt_band": 2852496.79,
-        "ask_usdt_band": 3161718.29,
-        "bid_usdt_2pct": 2852496.79,
-        "ask_usdt_2pct": 3161718.29,
-        "min_side_usdt_2pct": 2852496.79,
-        "bid_ask_ratio": 0.9,
+        "bid_cov_pct": 7.22,
+        "ask_cov_pct": 6.94,
+        "bid_usdt_band": 4218042.86,
+        "ask_usdt_band": 2922257.61,
+        "bid_usdt_2pct": 4218042.86,
+        "ask_usdt_2pct": 2922257.61,
+        "min_side_usdt_2pct": 2922257.61,
+        "bid_ask_ratio": 1.44,
         "bid_wall": {
-          "price": 803.69,
-          "usdt": 808294.0,
-          "dist_pct": -0.6,
-          "levels_count": 21
+          "price": 792.21,
+          "usdt": 2256494.0,
+          "dist_pct": -0.62,
+          "levels_count": 20
         },
         "ask_wall": {
-          "price": 813.82,
-          "usdt": 1585260.0,
-          "dist_pct": 0.65,
-          "levels_count": 21
+          "price": 809.0,
+          "usdt": 1068145.0,
+          "dist_pct": 1.49,
+          "levels_count": 17
         }
       },
       "plan": {
@@ -223,25 +221,25 @@
         "rr_t1_net": 0.79,
         "rr_net": 3.61,
         "rr_blended_net": 1.64,
-        "live_risk_pct": 7.57,
-        "live_rr_t1_net": 0.49,
-        "live_rr_net": 2.83,
-        "live_rr_blended_net": 1.19,
+        "live_risk_pct": 6.24,
+        "live_rr_t1_net": 0.83,
+        "live_rr_net": 3.71,
+        "live_rr_blended_net": 1.69,
         "price_above_entry": false,
         "dca_split": [
           50,
           50
         ],
-        "live_mid_price": 808.55,
-        "live_drift_pct": -0.12,
+        "live_mid_price": 797.15,
+        "live_drift_pct": -1.53,
         "nearby_resistance": null,
         "htf_ceiling": null,
         "ask_wall_blocking": true,
         "blocking_ask_wall": {
-          "price": 813.82,
-          "usdt": 1585260.0,
-          "dist_pct": 0.65,
-          "levels_count": 21
+          "price": 809.0,
+          "usdt": 1068145.0,
+          "dist_pct": 1.49,
+          "levels_count": 17
         },
         "missing_trigger_ar": ""
       },
@@ -300,7 +298,7 @@
       "symbol": "LTCUSDT",
       "deep_link_key": "LTCUSDT_4H",
       "is_watchlist": false,
-      "delta_status": "NEW",
+      "delta_status": "SAME",
       "verdict": "REJECTED",
       "reject_reason_ar": "شروط غير كافية 3/7",
       "setup": "TREND_HOLD",
@@ -317,8 +315,8 @@
         "trigger_closed": false
       },
       "price": 42.59,
-      "change_24h_pct": 1.55,
-      "quote_volume_24h": 7611000.0,
+      "change_24h_pct": 1.19,
+      "quote_volume_24h": 8314182.0,
       "rsi": 55.99,
       "rvol": 1.18,
       "is_volume_climax": false,
@@ -372,7 +370,7 @@
       "ltf": {
         "available": true,
         "timeframe": "1H",
-        "rsi": 64.9,
+        "rsi": 68.43,
         "mom_state": "bull_rising",
         "choch_bullish": true,
         "overbought": false,
@@ -383,29 +381,29 @@
       },
       "depth": {
         "ok": true,
-        "mid_price": 42.665,
-        "spread_pct": 0.0234,
+        "mid_price": 42.625,
+        "spread_pct": 0.0235,
         "levels": 500,
         "coverage_pct": 2.0,
         "coverage_incomplete": false,
-        "bid_cov_pct": 15.18,
+        "bid_cov_pct": 15.05,
         "ask_cov_pct": 14.82,
-        "bid_usdt_band": 397512.57,
-        "ask_usdt_band": 393011.04,
-        "bid_usdt_2pct": 397512.57,
-        "ask_usdt_2pct": 393011.04,
-        "min_side_usdt_2pct": 393011.04,
-        "bid_ask_ratio": 1.01,
+        "bid_usdt_band": 372130.64,
+        "ask_usdt_band": 316270.99,
+        "bid_usdt_2pct": 372130.64,
+        "ask_usdt_2pct": 316270.99,
+        "min_side_usdt_2pct": 316270.99,
+        "bid_ask_ratio": 1.18,
         "bid_wall": {
-          "price": 41.6915,
-          "usdt": 131541.0,
-          "dist_pct": -2.28,
-          "levels_count": 11
+          "price": 42.4712,
+          "usdt": 85891.0,
+          "dist_pct": -0.36,
+          "levels_count": 10
         },
         "ask_wall": {
-          "price": 42.8182,
-          "usdt": 66579.0,
-          "dist_pct": 0.36,
+          "price": 42.7703,
+          "usdt": 74021.0,
+          "dist_pct": 0.34,
           "levels_count": 10
         }
       },
@@ -431,24 +429,24 @@
         "rr_t1_net": 1.28,
         "rr_net": 2.09,
         "rr_blended_net": 1.52,
-        "live_risk_pct": 4.59,
-        "live_rr_t1_net": 0.83,
-        "live_rr_net": 1.48,
-        "live_rr_blended_net": 1.02,
+        "live_risk_pct": 4.5,
+        "live_rr_t1_net": 0.86,
+        "live_rr_net": 1.53,
+        "live_rr_blended_net": 1.06,
         "price_above_entry": false,
         "dca_split": [
           50,
           50
         ],
-        "live_mid_price": 42.665,
-        "live_drift_pct": 0.18,
+        "live_mid_price": 42.625,
+        "live_drift_pct": 0.08,
         "nearby_resistance": null,
         "htf_ceiling": null,
         "ask_wall_blocking": true,
         "blocking_ask_wall": {
-          "price": 42.8182,
-          "usdt": 66579.0,
-          "dist_pct": 0.36,
+          "price": 42.7703,
+          "usdt": 74021.0,
+          "dist_pct": 0.34,
           "levels_count": 10
         },
         "missing_trigger_ar": ""
@@ -510,23 +508,23 @@
       "is_watchlist": true,
       "delta_status": "DOWN",
       "verdict": "REJECTED",
-      "reject_reason_ar": "شروط غير كافية 2/7",
+      "reject_reason_ar": "شروط غير كافية 1/7",
       "setup": "PRE_BREAKOUT",
       "track": "WATCH",
       "setup_tier": "WATCH",
-      "score": 2,
+      "score": 1,
       "score_checks": {
         "structure": false,
         "rs_positive": false,
         "rvol_ok": false,
         "mtf_ok": true,
-        "depth_ok": true,
+        "depth_ok": false,
         "rr_ok": false,
         "trigger_closed": false
       },
       "price": 50017.82,
-      "change_24h_pct": 1.38,
-      "quote_volume_24h": 503490790.0,
+      "change_24h_pct": 0.01,
+      "quote_volume_24h": 535260489.0,
       "rsi": 62.81,
       "rvol": 0.65,
       "is_volume_climax": false,
@@ -580,9 +578,9 @@
       "ltf": {
         "available": true,
         "timeframe": "1H",
-        "rsi": 66.03,
+        "rsi": 58.55,
         "mom_state": "bull_rising",
-        "choch_bullish": true,
+        "choch_bullish": false,
         "overbought": false,
         "bearish_divergence": false,
         "bullish_divergence": false,
@@ -591,30 +589,30 @@
       },
       "depth": {
         "ok": true,
-        "mid_price": 49983.21,
+        "mid_price": 49414.58,
         "spread_pct": 0.0,
         "levels": 500,
-        "coverage_pct": 0.21,
+        "coverage_pct": 0.27,
         "coverage_incomplete": true,
-        "bid_cov_pct": 0.21,
-        "ask_cov_pct": 0.24,
-        "bid_usdt_band": 7536813.82,
-        "ask_usdt_band": 7664853.0,
-        "bid_usdt_2pct": 7536813.82,
-        "ask_usdt_2pct": 8840317.99,
-        "min_side_usdt_2pct": 7536813.82,
-        "bid_ask_ratio": 0.98,
+        "bid_cov_pct": 0.29,
+        "ask_cov_pct": 0.27,
+        "bid_usdt_band": 8011013.17,
+        "ask_usdt_band": 10328065.81,
+        "bid_usdt_2pct": 8241147.5,
+        "ask_usdt_2pct": 10328065.81,
+        "min_side_usdt_2pct": 8241147.5,
+        "bid_ask_ratio": 0.78,
         "bid_wall": {
-          "price": 49878.44,
-          "usdt": 940015.0,
+          "price": 49308.93,
+          "usdt": 1439589.0,
           "dist_pct": -0.21,
-          "levels_count": 18
+          "levels_count": 56
         },
         "ask_wall": {
-          "price": 50094.93,
-          "usdt": 1386656.0,
+          "price": 49523.3,
+          "usdt": 1482757.0,
           "dist_pct": 0.22,
-          "levels_count": 62
+          "levels_count": 69
         }
       },
       "plan": {
@@ -639,25 +637,25 @@
         "rr_t1_net": 0.93,
         "rr_net": 6.91,
         "rr_blended_net": 2.72,
-        "live_risk_pct": 5.31,
-        "live_rr_t1_net": 0.29,
-        "live_rr_net": 4.29,
-        "live_rr_blended_net": 1.49,
+        "live_risk_pct": 4.21,
+        "live_rr_t1_net": 0.64,
+        "live_rr_net": 5.73,
+        "live_rr_blended_net": 2.17,
         "price_above_entry": false,
         "dca_split": [
           40,
           60
         ],
-        "live_mid_price": 49983.21,
-        "live_drift_pct": -0.07,
+        "live_mid_price": 49414.58,
+        "live_drift_pct": -1.21,
         "nearby_resistance": null,
         "htf_ceiling": null,
         "ask_wall_blocking": true,
         "blocking_ask_wall": {
-          "price": 50094.93,
-          "usdt": 1386656.0,
+          "price": 49523.3,
+          "usdt": 1482757.0,
           "dist_pct": 0.22,
-          "levels_count": 62
+          "levels_count": 69
         },
         "missing_trigger_ar": ""
       },
@@ -720,8 +718,7 @@
       "ZECUSDT",
       "BTCUSDT",
       "XRPUSDT",
-      "LTCUSDT",
-      "SUIUSDT"
+      "LTCUSDT"
     ],
     "squeeze_coiling": [
       "LTCUSDT",
@@ -733,8 +730,8 @@
     ],
     "top_rs_btc": [
       "STRKUSDT",
-      "SAHARAUSDT",
-      "ZECUSDT"
+      "ZECUSDT",
+      "DYMUSDT"
     ]
   },
   "rejected": [
@@ -743,16 +740,12 @@
       "reason_ar": "ارتباط بـ BTCUSDT · 0.90"
     },
     {
-      "symbol": "SUIUSDT",
-      "reason_ar": "ارتباط بـ BTCUSDT · 0.90"
-    },
-    {
       "symbol": "ZECUSDT",
       "reason_ar": "هدف 1 ضعيف 0.79R"
     },
     {
       "symbol": "BTCUSDT",
-      "reason_ar": "شروط غير كافية 2/7"
+      "reason_ar": "شروط غير كافية 1/7"
     },
     {
       "symbol": "LTCUSDT",
@@ -763,8 +756,8 @@
     {
       "symbol": "BTCUSDT",
       "price": 50017.82,
-      "change_24h_pct": 1.38,
-      "quote_volume_24h": 503490790.0,
+      "change_24h_pct": 0.01,
+      "quote_volume_24h": 535260489.0,
       "cloud_pos": "INSIDE",
       "dist_cloud_pct": 0.0,
       "dist_cloud_atr": 0.0,
@@ -785,8 +778,8 @@
     {
       "symbol": "ETHUSDT",
       "price": 1598.48,
-      "change_24h_pct": 1.48,
-      "quote_volume_24h": 215098725.0,
+      "change_24h_pct": -0.1,
+      "quote_volume_24h": 228989067.0,
       "cloud_pos": "ABOVE",
       "dist_cloud_pct": 7.81,
       "dist_cloud_atr": 4.75,
@@ -807,8 +800,8 @@
     {
       "symbol": "SOLUSDT",
       "price": 60.58,
-      "change_24h_pct": 0.85,
-      "quote_volume_24h": 61775004.0,
+      "change_24h_pct": -0.45,
+      "quote_volume_24h": 66281941.0,
       "cloud_pos": "INSIDE",
       "dist_cloud_pct": 0.0,
       "dist_cloud_atr": 0.0,
@@ -829,8 +822,8 @@
     {
       "symbol": "ZECUSDT",
       "price": 809.5,
-      "change_24h_pct": 0.05,
-      "quote_volume_24h": 43598490.0,
+      "change_24h_pct": -1.98,
+      "quote_volume_24h": 46060447.0,
       "cloud_pos": "ABOVE",
       "dist_cloud_pct": 2.61,
       "dist_cloud_atr": 0.94,
@@ -851,8 +844,8 @@
     {
       "symbol": "XRPUSDT",
       "price": 0.8088,
-      "change_24h_pct": 0.57,
-      "quote_volume_24h": 27649616.0,
+      "change_24h_pct": -0.96,
+      "quote_volume_24h": 30379050.0,
       "cloud_pos": "ABOVE",
       "dist_cloud_pct": 1.7,
       "dist_cloud_atr": 1.16,
@@ -873,8 +866,8 @@
     {
       "symbol": "TAOUSDT",
       "price": 185.7,
-      "change_24h_pct": 5.92,
-      "quote_volume_24h": 20129132.0,
+      "change_24h_pct": 4.14,
+      "quote_volume_24h": 20502770.0,
       "cloud_pos": "ABOVE",
       "dist_cloud_pct": 10.85,
       "dist_cloud_atr": 3.48,
@@ -895,8 +888,8 @@
     {
       "symbol": "BNBUSDT",
       "price": 471.0,
-      "change_24h_pct": 0.84,
-      "quote_volume_24h": 17695374.0,
+      "change_24h_pct": -0.09,
+      "quote_volume_24h": 18749763.0,
       "cloud_pos": "INSIDE",
       "dist_cloud_pct": 0.0,
       "dist_cloud_atr": 0.0,
@@ -917,8 +910,8 @@
     {
       "symbol": "STRKUSDT",
       "price": 0.06327,
-      "change_24h_pct": 4.75,
-      "quote_volume_24h": 17425641.0,
+      "change_24h_pct": 1.36,
+      "quote_volume_24h": 18367375.0,
       "cloud_pos": "ABOVE",
       "dist_cloud_pct": 29.82,
       "dist_cloud_atr": 4.86,
@@ -939,8 +932,8 @@
     {
       "symbol": "UNIUSDT",
       "price": 4.658,
-      "change_24h_pct": 5.57,
-      "quote_volume_24h": 13805838.0,
+      "change_24h_pct": 2.64,
+      "quote_volume_24h": 15420094.0,
       "cloud_pos": "ABOVE",
       "dist_cloud_pct": 9.06,
       "dist_cloud_atr": 3.77,
@@ -961,8 +954,8 @@
     {
       "symbol": "NEARUSDT",
       "price": 2.231,
-      "change_24h_pct": 0.31,
-      "quote_volume_24h": 12422151.0,
+      "change_24h_pct": -2.42,
+      "quote_volume_24h": 13801056.0,
       "cloud_pos": "BELOW",
       "dist_cloud_pct": -2.85,
       "dist_cloud_atr": 0.0,
@@ -983,8 +976,8 @@
     {
       "symbol": "DOGEUSDT",
       "price": 0.049,
-      "change_24h_pct": -0.47,
-      "quote_volume_24h": 10658162.0,
+      "change_24h_pct": -2.13,
+      "quote_volume_24h": 12229645.0,
       "cloud_pos": "INSIDE",
       "dist_cloud_pct": 0.0,
       "dist_cloud_atr": 0.0,
@@ -1005,8 +998,8 @@
     {
       "symbol": "ENAUSDT",
       "price": 0.1301,
-      "change_24h_pct": 1.79,
-      "quote_volume_24h": 10402766.0,
+      "change_24h_pct": -0.08,
+      "quote_volume_24h": 11065522.0,
       "cloud_pos": "ABOVE",
       "dist_cloud_pct": 6.23,
       "dist_cloud_atr": 2.25,
@@ -1025,54 +1018,10 @@
       "watchlist_low_vol": false
     },
     {
-      "symbol": "SAHARAUSDT",
-      "price": 0.00468,
-      "change_24h_pct": 17.41,
-      "quote_volume_24h": 7821205.0,
-      "cloud_pos": "ABOVE",
-      "dist_cloud_pct": 2.86,
-      "dist_cloud_atr": 0.39,
-      "rsi": 86.39,
-      "rvol": 4.08,
-      "is_volume_climax": true,
-      "in_squeeze": false,
-      "squeeze_bars": 2,
-      "mom_state": "bull_rising",
-      "rs_7d_pct": 18.59,
-      "rs_eth_7d_pct": 23.18,
-      "setup": "NONE",
-      "track": "NONE",
-      "setup_tier": "NONE",
-      "is_watchlist": false,
-      "watchlist_low_vol": false
-    },
-    {
-      "symbol": "SUIUSDT",
-      "price": 0.5772,
-      "change_24h_pct": 0.84,
-      "quote_volume_24h": 7783098.0,
-      "cloud_pos": "BELOW",
-      "dist_cloud_pct": -0.06,
-      "dist_cloud_atr": 0.0,
-      "rsi": 51.04,
-      "rvol": 0.68,
-      "is_volume_climax": false,
-      "in_squeeze": true,
-      "squeeze_bars": 1,
-      "mom_state": "bear_falling",
-      "rs_7d_pct": -10.31,
-      "rs_eth_7d_pct": -5.73,
-      "setup": "PRE_BREAKOUT",
-      "track": "WATCH",
-      "setup_tier": "WATCH",
-      "is_watchlist": false,
-      "watchlist_low_vol": false
-    },
-    {
       "symbol": "LTCUSDT",
       "price": 42.59,
-      "change_24h_pct": 1.55,
-      "quote_volume_24h": 7611000.0,
+      "change_24h_pct": 1.19,
+      "quote_volume_24h": 8314182.0,
       "cloud_pos": "ABOVE",
       "dist_cloud_pct": 1.27,
       "dist_cloud_atr": 0.81,
@@ -1089,14 +1038,36 @@
       "setup_tier": "WATCH",
       "is_watchlist": false,
       "watchlist_low_vol": false
+    },
+    {
+      "symbol": "DYMUSDT",
+      "price": 0.00898,
+      "change_24h_pct": 19.98,
+      "quote_volume_24h": 8127611.0,
+      "cloud_pos": "BELOW",
+      "dist_cloud_pct": -4.26,
+      "dist_cloud_atr": 0.0,
+      "rsi": 64.78,
+      "rvol": 2.67,
+      "is_volume_climax": true,
+      "in_squeeze": false,
+      "squeeze_bars": 5,
+      "mom_state": "bull_rising",
+      "rs_7d_pct": 6.84,
+      "rs_eth_7d_pct": 11.43,
+      "setup": "NONE",
+      "track": "NONE",
+      "setup_tier": "NONE",
+      "is_watchlist": false,
+      "watchlist_low_vol": false
     }
   ],
   "watchlist_separate": [
     {
       "symbol": "RENDERUSDT",
       "price": 1.026,
-      "change_24h_pct": 0.49,
-      "quote_volume_24h": 1125076.0,
+      "change_24h_pct": -0.78,
+      "quote_volume_24h": 1193212.0,
       "cloud_pos": "BELOW",
       "dist_cloud_pct": -0.94,
       "dist_cloud_atr": 0.0,
@@ -1117,8 +1088,8 @@
     {
       "symbol": "POLUSDT",
       "price": 0.05682,
-      "change_24h_pct": 1.12,
-      "quote_volume_24h": 834759.0,
+      "change_24h_pct": -0.19,
+      "quote_volume_24h": 901003.0,
       "cloud_pos": "BELOW",
       "dist_cloud_pct": -2.71,
       "dist_cloud_atr": 0.0,
