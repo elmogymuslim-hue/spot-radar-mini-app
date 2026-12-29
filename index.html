@@ -159,6 +159,18 @@
             <span>الرادار</span>
             <span id="radarCount" class="seg-count ltr">0</span>
           </button>
+          <button
+            id="tabLab1h"
+            class="seg-btn"
+            type="button"
+            role="tab"
+            aria-selected="false"
+            aria-controls="panelLab1h"
+            data-tab="lab1h"
+          >
+            <span>مختبر <span class="ltr">1H</span></span>
+            <span id="lab1hCount" class="seg-count ltr">0</span>
+          </button>
         </div>
       </nav>
 
@@ -190,6 +202,11 @@
           <div id="radarPills" class="pills-scroll" role="group" aria-label="تصفية مجموعات الرادار"></div>
         </div>
         <div id="radarGroupsList" class="radar-groups-stack"></div>
+      </section>
+
+      <!-- Panel: Isolated 1H Silent Lab (Independent Read-Only Feed) -->
+      <section id="panelLab1h" class="tab-panel" role="tabpanel" aria-labelledby="tabLab1h" hidden>
+        <div id="lab1hContainer" class="lab1h-stack"></div>
       </section>
 
       <!-- Forward Tracker Live Performance Card (Independent Read-Only Feed) -->

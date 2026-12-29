@@ -804,7 +804,7 @@ button {
 
 .segmented {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 4px;
   padding: 4px;
   border-radius: var(--r-md);
@@ -816,11 +816,13 @@ button {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 7px;
+  gap: 5px;
   height: 36px;
+  padding: 0 6px;
   border-radius: 9px;
-  font-size: 13.5px;
+  font-size: 12.5px;
   font-weight: 600;
+  white-space: nowrap;
   color: var(--tg-hint);
   transition: background-color 0.18s ease, color 0.18s ease, transform 0.12s ease;
 }
@@ -2499,4 +2501,195 @@ button {
   .ft-sub-strip {
     grid-template-columns: 1fr;
   }
+
+  .lab1h-meta-grid {
+    grid-template-columns: 1fr;
+  }
 }
+
+/* ==========================================================================
+   Isolated 1H Silent Lab Panel
+   ========================================================================== */
+
+.lab1h-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.lab1h-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: 9px 11px;
+  border-radius: var(--r-md);
+  background: color-mix(in srgb, var(--accent-soft) 72%, var(--surface-1) 28%);
+  border: 1px solid color-mix(in srgb, var(--tg-button) 32%, transparent);
+  font-size: 11.5px;
+  color: var(--tg-text);
+}
+
+.lab1h-banner-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 700;
+  color: var(--accent-text);
+}
+
+.lab1h-banner-note {
+  font-size: 11px;
+  color: var(--tg-hint);
+}
+
+.lab1h-card {
+  background: var(--surface-1);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--r-lg);
+  padding: 13px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  box-shadow: var(--shadow-card);
+}
+
+.lab1h-meta-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.lab1h-meta-box {
+  background: var(--surface-2);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--r-md);
+  padding: 8px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.lab1h-meta-label {
+  font-size: 10.5px;
+  color: var(--tg-hint);
+  font-weight: 600;
+}
+
+.lab1h-meta-val {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--tg-text);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.lab1h-cand-list,
+.lab1h-trades-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.lab1h-cand-row,
+.lab1h-trade-row {
+  background: var(--surface-2);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--r-md);
+  padding: 8px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.lab1h-row-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.lab1h-sym-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.lab1h-sym {
+  font-family: var(--font-mono);
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--tg-text);
+}
+
+.lab1h-row-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  font-size: 11px;
+  color: var(--tg-hint);
+}
+
+.lab1h-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 2px 7px;
+  border-radius: var(--r-pill);
+  font-size: 10px;
+  font-weight: 700;
+  background: var(--surface-3);
+  color: var(--tg-hint);
+  border: 1px solid var(--border-subtle);
+}
+
+.lab1h-pill.is-live {
+  background: var(--bull-bg);
+  color: var(--bull-text);
+  border-color: color-mix(in srgb, var(--bull) 28%, transparent);
+}
+
+.lab1h-pill.is-open {
+  background: var(--accent-soft);
+  color: var(--accent-text);
+  border-color: color-mix(in srgb, var(--tg-button) 32%, transparent);
+}
+
+.lab1h-pill.is-pending {
+  background: var(--warn-bg);
+  color: var(--warn-text);
+  border-color: color-mix(in srgb, var(--warn) 28%, transparent);
+}
+
+.lab1h-pill.is-closed-pos {
+  background: var(--bull-bg);
+  color: var(--bull-text);
+}
+
+.lab1h-pill.is-closed-neg {
+  background: var(--bear-bg);
+  color: var(--bear-text);
+}
+
+.lab1h-r-val {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.lab1h-r-val.is-pos {
+  color: var(--bull-text);
+}
+
+.lab1h-r-val.is-neg {
+  color: var(--bear-text);
+}
+

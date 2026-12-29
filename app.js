@@ -8,6 +8,9 @@
 
   const DATA_URL = "./data/spot_radar_latest.json";
   const FORWARD_TRACKER_URL = "./data/forward_tracker_summary.json";
+  const LAB_1H_RADAR_URL = "./data/spot_radar_1h_latest.json";
+  const LAB_1H_SUMMARY_URL = "./data/lab_1h_summary.json";
+  const LAB_1H_TRADES_CSV_URL = "./data/lab_1h_trades.csv";
   const SPOT_ROUND_TRIP_FEE = 0.003; // 0.20% Spot fee + 0.10% slippage buffer (matches scanner)
   const MAX_PORTFOLIO_HEAT_PCT = 3.0; // Recommended max open risk across simultaneous trades
   const STORAGE_KEY = "spot_radar_miniapp_prefs_v1";
@@ -19,7 +22,7 @@
   const state = {
     payload: null,
     isPreview: false,
-    activeTab: "candidates", // "candidates" | "radar"
+    activeTab: "candidates", // "candidates" | "radar" | "lab1h"
     activeRadarFilter: "all",
     radarSearch: "",
     activeCandidate: null,
@@ -27,6 +30,11 @@
     calc: loadPrefs(),
     lastSparkId: 0,
     forwardTracker: { status: "idle", data: null, error: null },
+    lab1h: {
+      radar: { status: "idle", data: null, error: null },
+      summary: { status: "idle", data: null, error: null },
+      trades: { status: "idle", rows: [], error: null },
+    },
   };
 
   function loadPrefs() {
@@ -1981,6 +1989,488 @@
   }
 
   // ---------------------------------------------------------------------------
+  // Isolated 1H Silent Lab Tab (Completely Separate from 4H Radar & Forward Tracker)
+  // ---------------------------------------------------------------------------
+
+  const LAB_1H_HTF_LABELS = {
+    WITH_HTF: "مع 4H",
+    COUNTER_HTF: "عكس 4H",
+  };
+
+  const LAB_1H_STOP_LABELS = {
+    LT_2PCT: "وقف < 2%",
+    GE_2PCT: "وقف ≥ 2%",
+  };
+
+  const LAB_1H_STATUS_LABELS = {
+    PENDING: { label: "معلّقة", cls: "is-pending" },
+    OPEN: { label: "مفتوحة", cls: "is-open" },
+    CLOSED: { label: "مغلقة", cls: "" },
+    UNFILLED: { label: "غير منفّذة", cls: "" },
+  };
+
+  const LAB_1H_EXIT_LABELS = {
+    T2_HIT: "هدف T2",
+    T1_THEN_BE: "T1 ثم تعادل",
+    T1_THEN_BE_CONFLICT: "T1/تعادل (تعارض)",
+    STOP_LOSS: "وقف خسارة",
+    STOP_LOSS_CONFLICT: "وقف (تعارض)",
+    TIMEOUT_AFTER_T1: "انتهاء 72ش بعد T1",
+    TIMEOUT: "انتهاء 72ش",
+    entry_expired: "انتهاء 6ش",
+    expired_unfilled: "انتهاء 6ش",
+    ran_to_t1_before_fill: "سبق الدخول إلى T1",
+  };
+
+  function parseLab1hCsv(text) {
+    if (typeof text !== "string" || !text.trim()) return [];
+    const lines = text.replace(/\r\n/g, "\n").replace(/\r/g, "\n").split("\n").filter((l) => l.trim() !== "");
+    if (lines.length < 2) return [];
+
+    const parseLine = (line) => {
+      const cols = [];
+      let cur = "";
+      let inQuotes = false;
+      for (let i = 0; i < line.length; i += 1) {
+        const ch = line[i];
+        if (inQuotes) {
+          if (ch === '"' && line[i + 1] === '"') {
+            cur += '"';
+            i += 1;
+          } else if (ch === '"') {
+            inQuotes = false;
+          } else {
+            cur += ch;
+          }
+        } else if (ch === '"') {
+          inQuotes = true;
+        } else if (ch === ",") {
+          cols.push(cur);
+          cur = "";
+        } else {
+          cur += ch;
+        }
+      }
+      cols.push(cur);
+      return cols;
+    };
+
+    const headers = parseLine(lines[0]).map((h) => h.trim());
+    const rows = [];
+    for (let idx = 1; idx < lines.length; idx += 1) {
+      const vals = parseLine(lines[idx]);
+      if (!vals.length || (vals.length === 1 && vals[0] === "")) continue;
+      const obj = {};
+      headers.forEach((h, i) => {
+        obj[h] = vals[i] !== undefined ? vals[i].trim() : "";
+      });
+      if (obj.symbol || obj.signal_id) rows.push(obj);
+    }
+    return rows;
+  }
+
+  function buildLab1hSnapshotHtml(radarState) {
+    if (!radarState || radarState.status === "idle" || radarState.status === "loading") {
+      return `
+        <section class="lab1h-card">
+          <div class="ft-header">
+            <div class="ft-title-group">
+              <h2 class="ft-title">لقطة رادار <span class="ltr">1H</span> المستقلة</h2>
+              <span class="ft-subtitle"><span class="ltr">spot_radar_1h_latest.json</span></span>
+            </div>
+          </div>
+          <div class="ft-empty-note">جارٍ تحميل بيانات رادار 1H…</div>
+        </section>
+      `;
+    }
+
+    if (radarState.status === "error" || !radarState.data) {
+      return `
+        <section class="lab1h-card">
+          <div class="ft-header">
+            <div class="ft-title-group">
+              <h2 class="ft-title">لقطة رادار <span class="ltr">1H</span> المستقلة</h2>
+              <span class="ft-subtitle"><span class="ltr">1H + 4H HTF</span></span>
+            </div>
+          </div>
+          <div class="ft-empty-note">لا تتوفر لقطة 1H بعد — ستظهر تلقائياً بعد أول تشغيل صامت أو يدوي لفريم 1H.</div>
+        </section>
+      `;
+    }
+
+    const data = radarState.data;
+    const meta = data.meta || {};
+    const regime = data.market_regime || {};
+    const gateInfo = GATE_MAP[regime.gate] || { label: regime.gate || "—", cls: "gate-selective" };
+    const btc = regime.btc || {};
+    const btcPos = CLOUD_POS_MAP[btc.cloud_pos] || CLOUD_POS_MAP.UNKNOWN;
+    const btcHtfPos = CLOUD_POS_MAP[btc.htf_cloud_pos] || CLOUD_POS_MAP.UNKNOWN;
+    const closeHm = formatEetHm(meta.candle_close_utc || meta.candle_close_eet_hm);
+    const ageAr = computeAgeAr(meta.candle_close_utc);
+    const decision = data.decision || {};
+    const candidates = Array.isArray(data.candidates) ? data.candidates : [];
+
+    const candsHtml = candidates.length
+      ? `<div class="lab1h-cand-list">${candidates
+          .slice(0, 6)
+          .map((c) => {
+            const { base, quote } = splitSymbol(c.symbol);
+            const plan = c.plan || {};
+            const setupLabel = SETUP_MAP[c.setup] || c.setup || "مراقبة";
+            const eZone = Array.isArray(plan.entry_zone) && plan.entry_zone.length >= 2
+              ? `${fmtPrice(plan.entry_zone[0])}–${fmtPrice(plan.entry_zone[1])}`
+              : "—";
+            const eMid = isFiniteNum(plan.entry_mid) ? plan.entry_mid : null;
+            const inv = isFiniteNum(plan.invalidation) ? plan.invalidation : null;
+            const stopPct =
+              eMid && inv && eMid > 0
+                ? ((eMid - inv) / eMid) * 100
+                : isFiniteNum(plan.risk_pct)
+                ? plan.risk_pct
+                : null;
+            const rrBlended = isFiniteNum(plan.rr_blended_net) ? plan.rr_blended_net : plan.rr_net;
+            const htfPos = String(c.mtf?.cloud_pos || "").toUpperCase();
+            const isCounter = htfPos === "BELOW" || String(c.mtf?.trend || "").toUpperCase() === "BEARISH_STRONG";
+            const verdictCls = c.verdict === "BUY_STAGED" ? "is-live" : c.verdict === "WAIT_TRIGGER" ? "is-pending" : "";
+
+            return `
+              <div class="lab1h-cand-row">
+                <div class="lab1h-row-top">
+                  <div class="lab1h-sym-wrap">
+                    <span class="lab1h-sym ltr">${esc(base)}${quote ? `<span class="sym-quote">/${esc(quote)}</span>` : ""}</span>
+                    <span class="lab1h-pill ${verdictCls} ltr">${esc(c.verdict || "—")}</span>
+                    <span class="lab1h-pill ltr">${esc(toNum(c.score))}/7</span>
+                    <span class="lab1h-pill">${esc(isCounter ? "عكس 4H" : "مع 4H")}</span>
+                  </div>
+                  <span class="ltr num" style="font-size:12px;font-weight:700;">${esc(fmtPrice(c.price))}</span>
+                </div>
+                <div class="lab1h-row-meta">
+                  <span>${esc(setupLabel)}</span>
+                  <span class="ltr">دخول ${esc(eZone)}</span>
+                  <span>وقف <strong class="ltr num">${stopPct !== null ? esc(`${stopPct.toFixed(2)}%`) : "—"}</strong></span>
+                  <span>مدمج <strong class="ltr num">${isFiniteNum(rrBlended) ? esc(rrBlended.toFixed(2)) : "—"}</strong></span>
+                </div>
+              </div>
+            `;
+          })
+          .join("")}</div>`
+      : `<div class="ft-empty-note">لا توجد عملات مرشحة على فريم 1H في آخر مسح.</div>`;
+
+    return `
+      <section class="lab1h-card">
+        <div class="ft-header">
+          <div class="ft-title-group">
+            <h2 class="ft-title">لقطة رادار <span class="ltr">1H</span> المستقلة</h2>
+            <span class="ft-subtitle"><span class="ltr">${esc(meta.timeframe || "1H")} + ${esc(meta.htf || "4H")} HTF</span></span>
+          </div>
+          ${
+            closeHm
+              ? `<span class="ft-updated">شمعة <span class="ltr num">${esc(closeHm)}</span>${ageAr ? ` · ${esc(ageAr)}` : ""}</span>`
+              : ""
+          }
+        </div>
+        <div class="weather-top">
+          <span class="gate-badge ${gateInfo.cls}">
+            <span class="gate-dot" aria-hidden="true"></span>
+            <span>${esc(gateInfo.label)}</span>
+          </span>
+          <span class="decision-sub ltr">${esc(decision.status || "—")}</span>
+        </div>
+        <div class="lab1h-meta-grid">
+          <div class="lab1h-meta-box">
+            <span class="lab1h-meta-label">البيتكوين (<span class="ltr">1H / 4H</span>)</span>
+            <div class="lab1h-meta-val">
+              <span class="ltr num">${esc(fmtPrice(btc.close))}</span>
+              <span class="pos-chip ${btcPos.cls}">${esc(btcPos.short)}</span>
+            </div>
+            <span class="lab1h-meta-label">4H: ${esc(btcHtfPos.label)}${isFiniteNum(btc.rsi) ? ` · <span class="ltr">RSI ${btc.rsi.toFixed(1)}</span>` : ""}</span>
+          </div>
+          <div class="lab1h-meta-box">
+            <span class="lab1h-meta-label">اتساع السوق (<span class="ltr">1H</span>)</span>
+            <div class="lab1h-meta-val">
+              <span>فوق السحابة</span>
+              <span class="ltr num">${isFiniteNum(regime.breadth_above_cloud_pct) ? esc(`${regime.breadth_above_cloud_pct.toFixed(1)}%`) : "—"}</span>
+            </div>
+            <span class="lab1h-meta-label">ضغط سعري: <span class="ltr num">${isFiniteNum(regime.breadth_squeeze_pct) ? esc(`${regime.breadth_squeeze_pct.toFixed(1)}%`) : "—"}</span></span>
+          </div>
+        </div>
+        ${candsHtml}
+      </section>
+    `;
+  }
+
+  function buildLab1hBreakdownsHtml(breakdowns, stats, emptyNote) {
+    const hasActivity =
+      (isFiniteNum(stats?.total_signals) && stats.total_signals > 0) ||
+      (isFiniteNum(stats?.closed) && stats.closed > 0);
+
+    if (!breakdowns || typeof breakdowns !== "object" || !hasActivity) {
+      return `
+        <details class="ft-details">
+          <summary>
+            <span>تفاصيل مختبر 1H (النموذج · حجم الوقف · 4H · ±2%)</span>
+            <span class="ft-details-chevron" aria-hidden="true">▾</span>
+          </summary>
+          <div class="ft-details-body">
+            <div class="ft-empty-note" style="margin-top: 8px;">${esc(emptyNote)}</div>
+          </div>
+        </details>
+      `;
+    }
+
+    const groupsHtml = [
+      buildFtBreakdownGroup("حسب النموذج", breakdowns.by_setup, (k) => SETUP_MAP[k] || k),
+      buildFtBreakdownGroup("حسب حجم الوقف (<2% مقابل ≥2%)", breakdowns.by_stop_bucket, (k) => LAB_1H_STOP_LABELS[k] || k),
+      buildFtBreakdownGroup("توافق 4H (HTF)", breakdowns.by_htf, (k) => LAB_1H_HTF_LABELS[k] || k),
+      buildFtBreakdownGroup("حسب البوابة", breakdowns.by_gate, (k) => GATE_MAP[k]?.label || k),
+      buildFtBreakdownGroup("تغطية الدفتر ±2%", breakdowns.by_depth_coverage, (k) => FT_DEPTH_LABELS[k] || k),
+    ]
+      .filter(Boolean)
+      .join("");
+
+    return `
+      <details class="ft-details">
+        <summary>
+          <span>تفاصيل مختبر 1H (النموذج · الوقف · 4H · ±2%)</span>
+          <span class="ft-details-chevron" aria-hidden="true">▾</span>
+        </summary>
+        <div class="ft-details-body">
+          ${groupsHtml || '<div class="ft-empty-note" style="margin-top: 8px;">لا توجد تقسيمات متاحة حالياً.</div>'}
+        </div>
+      </details>
+    `;
+  }
+
+  function buildLab1hSummaryHtml(summaryState) {
+    if (!summaryState || summaryState.status === "idle" || summaryState.status === "loading") {
+      return `
+        <section class="lab1h-card">
+          <div class="ft-header">
+            <div class="ft-title-group">
+              <h2 class="ft-title">التتبع الصامت <span class="ltr">(1H Lab)</span></h2>
+              <span class="ft-subtitle"><span class="ltr">lab_1h_summary.json</span></span>
+            </div>
+          </div>
+          <div class="ft-empty-note">جارٍ تحميل ملخص مختبر 1H…</div>
+        </section>
+      `;
+    }
+
+    if (summaryState.status === "error" || !summaryState.data) {
+      return `
+        <section class="lab1h-card">
+          <div class="ft-header">
+            <div class="ft-title-group">
+              <h2 class="ft-title">التتبع الصامت <span class="ltr">(1H Lab)</span></h2>
+              <span class="ft-subtitle"><span class="ltr">LAB_1H_BUY_STAGED</span></span>
+            </div>
+          </div>
+          <div class="ft-empty-note">لا تتوفر بيانات التتبع الصامت لـ 1H بعد — سيُنشأ الملف تلقائياً مع أول دورة 1H حية.</div>
+        </section>
+      `;
+    }
+
+    const data = summaryState.data;
+    const cfg = data.config || {};
+    const byTrack = data.by_track || {};
+    const live = byTrack.LAB_1H_BUY_STAGED || {};
+    const shadow = byTrack.LAB_1H_SHADOW_RR_170_199 || null;
+    const updatedHm = formatEetHm(data.updated_at_utc);
+
+    return `
+      <section class="lab1h-card">
+        <div class="ft-header">
+          <div class="ft-title-group">
+            <h2 class="ft-title">نتائج التتبع الصامت <span class="ltr">(1H)</span></h2>
+            <span class="ft-subtitle"><span class="ltr">LAB_1H_BUY_STAGED · Isolated Lab</span></span>
+          </div>
+          ${
+            updatedHm
+              ? `<span class="ft-updated">تحديث <span class="ltr num">${esc(updatedHm)}</span></span>`
+              : ""
+          }
+        </div>
+        ${buildFtSampleBadge(live, cfg)}
+        ${buildFtCountersHtml(live)}
+        ${buildFtMetricsHtml(
+          live,
+          "لم تُغلق صفقات 1H بعد — ستظهر الإحصائيات تلقائياً مع استمرار المسح الصامت."
+        )}
+        ${buildLab1hBreakdownsHtml(
+          data.live_breakdowns,
+          live,
+          "لا توجد بيانات تفصيلية بعد — ستظهر مقارنات الوقف (<2% مقابل ≥2%) وتوافق 4H تلقائياً."
+        )}
+        ${buildFtShadowSectionHtml(shadow, cfg)}
+        ${buildFtFooterMetaHtml(cfg)}
+      </section>
+    `;
+  }
+
+  function buildLab1hTradesHtml(tradesState) {
+    if (!tradesState || tradesState.status === "idle" || tradesState.status === "loading") {
+      return `
+        <section class="lab1h-card">
+          <div class="ft-header">
+            <div class="ft-title-group">
+              <h2 class="ft-title">سجل صفقات مختبر <span class="ltr">1H</span></h2>
+              <span class="ft-subtitle"><span class="ltr">lab_1h_trades.csv</span></span>
+            </div>
+          </div>
+          <div class="ft-empty-note">جارٍ تحميل جدول صفقات 1H…</div>
+        </section>
+      `;
+    }
+
+    const rows = Array.isArray(tradesState.rows) ? tradesState.rows : [];
+    if (tradesState.status === "error" || !rows.length) {
+      return `
+        <section class="lab1h-card">
+          <div class="ft-header">
+            <div class="ft-title-group">
+              <h2 class="ft-title">سجل صفقات مختبر <span class="ltr">1H</span></h2>
+              <span class="ft-subtitle"><span class="ltr">lab_1h_trades.csv</span></span>
+            </div>
+          </div>
+          <div class="ft-empty-note">لا توجد صفقات مسجّلة في مختبر 1H حتى الآن.</div>
+        </section>
+      `;
+    }
+
+    const recent = [...rows].reverse().slice(0, 15);
+    const itemsHtml = recent
+      .map((row) => {
+        const { base, quote } = splitSymbol(row.symbol);
+        const isShadow = row.track === "LAB_1H_SHADOW_RR_170_199";
+        const setupLabel = SETUP_MAP[row.setup] || row.setup || "—";
+        const htfLabel = LAB_1H_HTF_LABELS[row.htf_alignment] || (row.is_counter_htf === "True" ? "عكس 4H" : "مع 4H");
+        const stopVal = Number(row.stop_pct);
+        const stopLabel = Number.isFinite(stopVal) ? `${stopVal.toFixed(2)}%` : "—";
+        const statusInfo = LAB_1H_STATUS_LABELS[row.status] || { label: row.status || "—", cls: "" };
+        const rNum = Number(row.r_multiple);
+        const isClosed = row.status === "CLOSED";
+        const rText = isClosed && Number.isFinite(rNum) ? fmtFtR(rNum, 2) : "—";
+        const rCls = isClosed && Number.isFinite(rNum) ? ftSignClass(rNum) : "";
+        const statusPillCls = isClosed
+          ? rNum > 0
+            ? "is-closed-pos"
+            : rNum < 0
+            ? "is-closed-neg"
+            : ""
+          : statusInfo.cls;
+        const exitLabel = row.exit_reason ? LAB_1H_EXIT_LABELS[row.exit_reason] || row.exit_reason : "";
+        const closeHm = formatEetHm(row.candle_close_utc);
+
+        return `
+          <div class="lab1h-trade-row">
+            <div class="lab1h-row-top">
+              <div class="lab1h-sym-wrap">
+                <span class="lab1h-sym ltr">${esc(base)}${quote ? `<span class="sym-quote">/${esc(quote)}</span>` : ""}</span>
+                <span class="lab1h-pill ${isShadow ? "" : "is-live"} ltr">${isShadow ? "SHADOW" : "LIVE"}</span>
+                <span class="lab1h-pill ${statusPillCls}">${esc(statusInfo.label)}</span>
+              </div>
+              <span class="lab1h-r-val ltr ${rCls}">${esc(rText)}</span>
+            </div>
+            <div class="lab1h-row-meta">
+              <span>${esc(setupLabel)} · ${esc(htfLabel)}</span>
+              <span>وقف <strong class="ltr num">${esc(stopLabel)}</strong></span>
+              ${exitLabel ? `<span>${esc(exitLabel)}</span>` : closeHm ? `<span class="ltr num">${esc(closeHm)}</span>` : ""}
+            </div>
+          </div>
+        `;
+      })
+      .join("");
+
+    return `
+      <section class="lab1h-card">
+        <div class="ft-header">
+          <div class="ft-title-group">
+            <h2 class="ft-title">أحدث صفقات مختبر <span class="ltr">1H</span></h2>
+            <span class="ft-subtitle">عرض آخر <span class="ltr num">${esc(recent.length)}</span> من <span class="ltr num">${esc(rows.length)}</span></span>
+          </div>
+        </div>
+        <div class="lab1h-trades-list">${itemsHtml}</div>
+      </section>
+    `;
+  }
+
+  function renderLab1h() {
+    const container = document.getElementById("lab1hContainer");
+    const countEl = document.getElementById("lab1hCount");
+    if (countEl) {
+      const radarCands = Array.isArray(state.lab1h.radar.data?.candidates)
+        ? state.lab1h.radar.data.candidates.length
+        : null;
+      const totalTrades = isFiniteNum(state.lab1h.summary.data?.counts?.total_signals)
+        ? Math.trunc(state.lab1h.summary.data.counts.total_signals)
+        : 0;
+      countEl.textContent = String(radarCands !== null ? radarCands : totalTrades);
+    }
+    if (!container) return;
+
+    container.innerHTML = `
+      <div class="lab1h-banner">
+        <span class="lab1h-banner-title">🧪 مختبر 1H الصامت (معزول تماماً عن 4H)</span>
+        <span class="lab1h-banner-note">بيانات تجريبية مستقلة · لا تؤثر على شاشة 4H أو Forward Tracker</span>
+      </div>
+      ${buildLab1hSnapshotHtml(state.lab1h.radar)}
+      ${buildLab1hSummaryHtml(state.lab1h.summary)}
+      ${buildLab1hTradesHtml(state.lab1h.trades)}
+    `;
+  }
+
+  async function loadLab1hData() {
+    if (state.lab1h.radar.status === "idle") {
+      state.lab1h.radar = { status: "loading", data: null, error: null };
+      state.lab1h.summary = { status: "loading", data: null, error: null };
+      state.lab1h.trades = { status: "loading", rows: [], error: null };
+      renderLab1h();
+    }
+
+    const bust = Date.now();
+    await Promise.allSettled([
+      (async () => {
+        try {
+          const res = await fetch(`${LAB_1H_RADAR_URL}?_=${bust}`, { cache: "no-store" });
+          if (!res.ok) throw new Error(`HTTP ${res.status}`);
+          const data = await res.json();
+          if (!data || typeof data !== "object" || !data.market_regime) {
+            throw new Error("invalid 1H radar schema");
+          }
+          state.lab1h.radar = { status: "ok", data, error: null };
+        } catch (err) {
+          state.lab1h.radar = { status: "error", data: null, error: err?.message || String(err) };
+        }
+      })(),
+      (async () => {
+        try {
+          const res = await fetch(`${LAB_1H_SUMMARY_URL}?_=${bust}`, { cache: "no-store" });
+          if (!res.ok) throw new Error(`HTTP ${res.status}`);
+          const data = await res.json();
+          if (!data || typeof data !== "object" || !data.by_track) {
+            throw new Error("invalid 1H lab summary schema");
+          }
+          state.lab1h.summary = { status: "ok", data, error: null };
+        } catch (err) {
+          state.lab1h.summary = { status: "error", data: null, error: err?.message || String(err) };
+        }
+      })(),
+      (async () => {
+        try {
+          const res = await fetch(`${LAB_1H_TRADES_CSV_URL}?_=${bust}`, { cache: "no-store" });
+          if (!res.ok) throw new Error(`HTTP ${res.status}`);
+          const text = await res.text();
+          state.lab1h.trades = { status: "ok", rows: parseLab1hCsv(text), error: null };
+        } catch (err) {
+          state.lab1h.trades = { status: "error", rows: [], error: err?.message || String(err) };
+        }
+      })(),
+    ]);
+
+    renderLab1h();
+  }
+
+  // ---------------------------------------------------------------------------
   // Data Loading & Demo Preview Fallback
   // ---------------------------------------------------------------------------
 
@@ -2009,6 +2499,7 @@
     renderCandidates(payload);
     renderRadar(payload);
     renderForwardTracker();
+    renderLab1h();
     renderFooter(payload);
     showView("main");
   }
@@ -2247,6 +2738,10 @@
         });
         document.getElementById("panelCandidates").hidden = next !== "candidates";
         document.getElementById("panelRadar").hidden = next !== "radar";
+        const panelLab1h = document.getElementById("panelLab1h");
+        if (panelLab1h) panelLab1h.hidden = next !== "lab1h";
+        const ftCard = document.getElementById("forwardTrackerCard");
+        if (ftCard) ftCard.hidden = next === "lab1h";
       });
     });
 
@@ -2255,16 +2750,19 @@
       haptic("light");
       loadRadarData({ spin: true });
       loadForwardTracker();
+      loadLab1hData();
     });
     document.getElementById("errorRetryBtn").addEventListener("click", () => {
       haptic("light");
       loadRadarData({ spin: true });
       loadForwardTracker();
+      loadLab1hData();
     });
     document.getElementById("retryLiveBtn").addEventListener("click", () => {
       haptic("light");
       loadRadarData({ spin: true });
       loadForwardTracker();
+      loadLab1hData();
     });
     document.getElementById("loadDemoBtn").addEventListener("click", () => {
       haptic("medium");
@@ -2319,6 +2817,7 @@
     bindEvents();
     loadRadarData();
     loadForwardTracker();
+    loadLab1hData();
   }
 
   if (document.readyState === "loading") {
