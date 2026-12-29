@@ -1070,6 +1070,12 @@
     document.getElementById("drawerTabDetails").setAttribute("aria-selected", String(state.drawerTab === "details"));
 
     const bodyEl = document.getElementById("drawerBody");
+    const tfLabel =
+      typeof meta.timeframe === "string" && meta.timeframe.trim()
+        ? meta.timeframe.trim().toUpperCase()
+        : isLab1h
+        ? "1H"
+        : "4H";
     if (state.drawerTab === "calc") {
       renderRiskCalculator(bodyEl, c, htf, counterHtf, chasing);
       if (isLab1h) {
@@ -1079,7 +1085,7 @@
         );
       }
     } else {
-      renderCandidateDetails(bodyEl, c, htf, minRr, { isLab1h });
+      renderCandidateDetails(bodyEl, c, htf, minRr, { isLab1h, timeframe: tfLabel });
     }
     bodyEl.scrollTop = 0;
   }
@@ -1528,7 +1534,7 @@
     updateResults();
   }
 
-  function renderCandidateDetails(container, c, htf, minRr, { isLab1h = false } = {}) {
+  function renderCandidateDetails(container, c, htf, minRr, { isLab1h = false, timeframe = "" } = {}) {
     const plan = c.plan || {};
     const depth = c.depth || {};
     const mtf = c.mtf || {};
@@ -1562,54 +1568,78 @@
     const displayAskUsd = covIncomplete ? depth.ask_usdt_band : depth.ask_usdt_2pct;
     const trackLabel = c.track === "TREND" ? "مسار الاتجاه" : c.track === "ACCUMULATION" ? "مسار التجميع المبكر" : "مراقبة";
 
-    let lab1hPlanHtml = "";
-    if (isLab1h) {
-      const eLo = Array.isArray(plan.entry_zone) ? plan.entry_zone[0] : null;
-      const eHi = Array.isArray(plan.entry_zone) ? plan.entry_zone[1] : null;
-      const entryZoneTxt = eLo != null && eHi != null ? `${fmtPrice(eLo)} – ${fmtPrice(eHi)}` : "—";
-      const t1Px = Array.isArray(plan.targets) ? plan.targets[0] : null;
-      const t2Px = Array.isArray(plan.targets) ? plan.targets[1] : null;
-      const dcaTxt = Array.isArray(plan.dca_split) && plan.dca_split.length === 2
-        ? `${plan.dca_split[0]}/${plan.dca_split[1]}`
+    const tfTitle = isLab1h ? "1H" : (timeframe || "4H");
+    const eLo = Array.isArray(plan.entry_zone) && isFiniteNum(plan.entry_zone[0]) ? plan.entry_zone[0] : null;
+    const eHi = Array.isArray(plan.entry_zone) && isFiniteNum(plan.entry_zone[1]) ? plan.entry_zone[1] : null;
+    const entryZoneTxt = eLo !== null && eHi !== null ? `${fmtPrice(eLo)} – ${fmtPrice(eHi)}` : "—";
+    const invPx = isFiniteNum(plan.invalidation) ? plan.invalidation : null;
+    const t1Px = Array.isArray(plan.targets) && isFiniteNum(plan.targets[0]) ? plan.targets[0] : null;
+    const t2Px = Array.isArray(plan.targets) && isFiniteNum(plan.targets[1]) ? plan.targets[1] : null;
+    const dcaTxt =
+      Array.isArray(plan.dca_split) &&
+      plan.dca_split.length === 2 &&
+      isFiniteNum(plan.dca_split[0]) &&
+      isFiniteNum(plan.dca_split[1])
+        ? `${Math.round(plan.dca_split[0])}/${Math.round(plan.dca_split[1])}`
         : "";
-      const exitTxt = Array.isArray(plan.exit_split) && plan.exit_split.length === 2
-        ? `${plan.exit_split[0]}/${plan.exit_split[1]}`
+    const exitTxt =
+      Array.isArray(plan.exit_split) &&
+      plan.exit_split.length === 2 &&
+      isFiniteNum(plan.exit_split[0]) &&
+      isFiniteNum(plan.exit_split[1])
+        ? `${Math.round(plan.exit_split[0])}/${Math.round(plan.exit_split[1])}`
         : "";
-      const missingTrigger = typeof plan.missing_trigger_ar === "string" ? plan.missing_trigger_ar.trim() : "";
-      const verdictLabel =
-        {
-          BUY_STAGED: "دخول مجزّأ",
-          WAIT_TRIGGER: "انتظار تأكيد",
-          REJECTED: "مرفوضة",
-          WATCH: "مراقبة",
-        }[c.verdict] || c.verdict || "—";
+    const missingTrigger = typeof plan.missing_trigger_ar === "string" ? plan.missing_trigger_ar.trim() : "";
+    const rawStatus = String(c.verdict || c.action || "").trim().toUpperCase();
+    const verdictLabel =
+      {
+        BUY_STAGED: "دخول مجزّأ",
+        WAIT_TRIGGER: "انتظار تأكيد",
+        REJECTED: "مرفوضة",
+        WATCH: "مراقبة",
+        MONITOR: "مراقبة",
+      }[rawStatus] || (rawStatus ? rawStatus : "مراقبة");
 
-      lab1hPlanHtml = `
-        <div class="lab1h-drawer-banner">
+    const hasAnyPlanLevel = eLo !== null || invPx !== null || t1Px !== null || t2Px !== null;
+    const lab1hBannerHtml = isLab1h
+      ? `<div class="lab1h-drawer-banner">
           🧪 <strong>مختبر 1H — للعرض فقط:</strong> بيانات فريم 1H المستقل (معزول تماماً عن فرص 4H وForward Tracker).
+        </div>`
+      : "";
+    const planBodyHtml = hasAnyPlanLevel
+      ? `<div class="kv-list">
+          <div class="kv-row"><span class="kv-k">نطاق الدخول${dcaTxt ? ` (<span class="ltr">${esc(dcaTxt)}</span>)` : ""}</span><span class="kv-v ltr">${esc(entryZoneTxt)}</span></div>
+          <div class="kv-row"><span class="kv-k">سعر الإلغاء (الوقف)</span><span class="kv-v ltr ${invPx !== null ? "delta-down" : ""}">${esc(invPx !== null ? fmtPrice(invPx) : "—")}${invPx !== null && isFiniteNum(plan.risk_pct) ? ` (-${Math.abs(plan.risk_pct).toFixed(2)}%)` : ""}</span></div>
+          <div class="kv-row"><span class="kv-k">الهدف الأول (<span class="ltr">T1</span>)</span><span class="kv-v ltr ${t1Px !== null ? "delta-up" : ""}">${esc(t1Px !== null ? fmtPrice(t1Px) : "—")}${t1Px !== null && isFiniteNum(plan.target_1_pct) ? ` (${esc(fmtPct(plan.target_1_pct, 2))})` : ""}</span></div>
+          <div class="kv-row"><span class="kv-k">الهدف الثاني (<span class="ltr">T2</span>)</span><span class="kv-v ltr ${t2Px !== null ? "delta-up" : ""}">${esc(t2Px !== null ? fmtPrice(t2Px) : "—")}${t2Px !== null && isFiniteNum(plan.target_2_pct) ? ` (${esc(fmtPct(plan.target_2_pct, 2))})` : ""}</span></div>
+          ${
+            missingTrigger
+              ? `<div class="kv-row lab1h-missing-row"><span class="kv-k">الشرط الناقص</span><span class="kv-v">${esc(missingTrigger)}</span></div>`
+              : ""
+          }
+        </div>`
+      : `<div class="kv-list">
+          <div class="kv-row"><span class="kv-k">الحالة</span><span class="kv-v">لا توجد مستويات دخول وأهداف محسوبة لهذه العملة حالياً.</span></div>
+          ${
+            missingTrigger
+              ? `<div class="kv-row lab1h-missing-row"><span class="kv-k">الشرط الناقص</span><span class="kv-v">${esc(missingTrigger)}</span></div>`
+              : ""
+          }
+        </div>`;
+
+    const planSectionHtml = `
+      ${lab1hBannerHtml}
+      <div class="calc-section">
+        <div class="calc-sec-title">
+          <span>خطة <span class="ltr">${esc(tfTitle)}</span> والأهداف (${esc(verdictLabel)})</span>
+          ${exitTxt ? `<small class="ltr">توزيع T1/T2: ${esc(exitTxt)}</small>` : ""}
         </div>
-        <div class="calc-section">
-          <div class="calc-sec-title">
-            <span>خطة 1H والأهداف (${esc(verdictLabel)})</span>
-            ${exitTxt ? `<small class="ltr">توزيع T1/T2: ${esc(exitTxt)}</small>` : ""}
-          </div>
-          <div class="kv-list">
-            <div class="kv-row"><span class="kv-k">نطاق الدخول${dcaTxt ? ` (<span class="ltr">${esc(dcaTxt)}</span>)` : ""}</span><span class="kv-v ltr">${esc(entryZoneTxt)}</span></div>
-            <div class="kv-row"><span class="kv-k">سعر الإلغاء (الوقف)</span><span class="kv-v ltr delta-down">${esc(fmtPrice(plan.invalidation))}${isFiniteNum(plan.risk_pct) ? ` (-${plan.risk_pct.toFixed(2)}%)` : ""}</span></div>
-            <div class="kv-row"><span class="kv-k">الهدف الأول (<span class="ltr">T1</span>)</span><span class="kv-v ltr delta-up">${esc(fmtPrice(t1Px))}${isFiniteNum(plan.target_1_pct) ? ` (${esc(fmtPct(plan.target_1_pct, 2))})` : ""}</span></div>
-            <div class="kv-row"><span class="kv-k">الهدف الثاني (<span class="ltr">T2</span>)</span><span class="kv-v ltr delta-up">${esc(fmtPrice(t2Px))}${isFiniteNum(plan.target_2_pct) ? ` (${esc(fmtPct(plan.target_2_pct, 2))})` : ""}</span></div>
-            ${
-              missingTrigger
-                ? `<div class="kv-row lab1h-missing-row"><span class="kv-k">الشرط الناقص</span><span class="kv-v">${esc(missingTrigger)}</span></div>`
-                : ""
-            }
-          </div>
-        </div>
-      `;
-    }
+        ${planBodyHtml}
+      </div>
+    `;
 
     container.innerHTML = `
-      ${lab1hPlanHtml}
+      ${planSectionHtml}
 
       <div class="drawer-spark-wrap">
         <div class="calc-sec-title" style="margin-bottom:6px">
