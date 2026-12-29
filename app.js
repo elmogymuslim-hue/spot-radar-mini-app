@@ -27,6 +27,8 @@
     radarSearch: "",
     activeCandidate: null,
     drawerTab: "calc", // "calc" | "details"
+    drawerSource: "4H", // "4H" | "1H"
+    drawerMeta: null,
     calc: loadPrefs(),
     lastSparkId: 0,
     forwardTracker: { status: "idle", data: null, error: null },
@@ -990,9 +992,11 @@
   // Candidate Drawer & Risk Calculator
   // ---------------------------------------------------------------------------
 
-  function openDrawer(candidate, tab = "calc") {
+  function openDrawer(candidate, tab = "calc", { source = "4H", meta = null } = {}) {
     state.activeCandidate = candidate;
     state.drawerTab = tab;
+    state.drawerSource = source === "1H" ? "1H" : "4H";
+    state.drawerMeta = meta || null;
 
     const backdrop = document.getElementById("drawerBackdrop");
     backdrop.hidden = false;
@@ -1016,6 +1020,8 @@
     backdrop.classList.remove("is-open");
     document.body.classList.remove("drawer-open");
     state.activeCandidate = null;
+    state.drawerSource = "4H";
+    state.drawerMeta = null;
     try {
       tg?.BackButton?.hide?.();
     } catch {
@@ -1030,8 +1036,11 @@
     const c = state.activeCandidate;
     if (!c) return;
 
-    const meta = state.payload?.meta || {};
-    const htf = meta.htf || "1D";
+    const isLab1h = state.drawerSource === "1H";
+    const meta = isLab1h
+      ? state.drawerMeta || state.lab1h.radar.data?.meta || {}
+      : state.payload?.meta || {};
+    const htf = meta.htf || (isLab1h ? "4H" : "1D");
     const minRr = toNum(meta.min_rr_net, 1.75);
     const counterHtf = isCounterHtf(c, htf);
     const chasing = isChasing(c, minRr);
@@ -1043,6 +1052,7 @@
       <div class="drawer-title-row">
         <h2 id="drawerTitle" class="drawer-title ltr">${esc(base)}${quote ? `<span class="sym-quote">/${esc(quote)}</span>` : ""}</h2>
         <span class="score-pill ltr ${c.score >= 6 ? "score-high" : c.score >= 4 ? "score-mid" : "score-low"}">${toNum(c.score)}/7</span>
+        ${isLab1h ? `<span class="tag tag-lab1h">🧪 مختبر 1H — للعرض فقط</span>` : ""}
         ${counterHtf ? `<span class="tag tag-danger">⚠️ عكس <span class="ltr">${esc(htf)}</span></span>` : ""}
         ${chasing ? `<span class="tag tag-warn">⚠️ مطاردة</span>` : ""}
       </div>
@@ -1062,8 +1072,14 @@
     const bodyEl = document.getElementById("drawerBody");
     if (state.drawerTab === "calc") {
       renderRiskCalculator(bodyEl, c, htf, counterHtf, chasing);
+      if (isLab1h) {
+        bodyEl.insertAdjacentHTML(
+          "afterbegin",
+          `<div class="lab1h-drawer-banner">🧪 <strong>مختبر 1H — للعرض فقط:</strong> حساب استرشادي مستقل ولا يختلط بفرص 4H أو Forward Tracker.</div>`
+        );
+      }
     } else {
-      renderCandidateDetails(bodyEl, c, htf, minRr);
+      renderCandidateDetails(bodyEl, c, htf, minRr, { isLab1h });
     }
     bodyEl.scrollTop = 0;
   }
@@ -1512,7 +1528,7 @@
     updateResults();
   }
 
-  function renderCandidateDetails(container, c, htf, minRr) {
+  function renderCandidateDetails(container, c, htf, minRr, { isLab1h = false } = {}) {
     const plan = c.plan || {};
     const depth = c.depth || {};
     const mtf = c.mtf || {};
@@ -1546,7 +1562,55 @@
     const displayAskUsd = covIncomplete ? depth.ask_usdt_band : depth.ask_usdt_2pct;
     const trackLabel = c.track === "TREND" ? "مسار الاتجاه" : c.track === "ACCUMULATION" ? "مسار التجميع المبكر" : "مراقبة";
 
+    let lab1hPlanHtml = "";
+    if (isLab1h) {
+      const eLo = Array.isArray(plan.entry_zone) ? plan.entry_zone[0] : null;
+      const eHi = Array.isArray(plan.entry_zone) ? plan.entry_zone[1] : null;
+      const entryZoneTxt = eLo != null && eHi != null ? `${fmtPrice(eLo)} – ${fmtPrice(eHi)}` : "—";
+      const t1Px = Array.isArray(plan.targets) ? plan.targets[0] : null;
+      const t2Px = Array.isArray(plan.targets) ? plan.targets[1] : null;
+      const dcaTxt = Array.isArray(plan.dca_split) && plan.dca_split.length === 2
+        ? `${plan.dca_split[0]}/${plan.dca_split[1]}`
+        : "";
+      const exitTxt = Array.isArray(plan.exit_split) && plan.exit_split.length === 2
+        ? `${plan.exit_split[0]}/${plan.exit_split[1]}`
+        : "";
+      const missingTrigger = typeof plan.missing_trigger_ar === "string" ? plan.missing_trigger_ar.trim() : "";
+      const verdictLabel =
+        {
+          BUY_STAGED: "دخول مجزّأ",
+          WAIT_TRIGGER: "انتظار تأكيد",
+          REJECTED: "مرفوضة",
+          WATCH: "مراقبة",
+        }[c.verdict] || c.verdict || "—";
+
+      lab1hPlanHtml = `
+        <div class="lab1h-drawer-banner">
+          🧪 <strong>مختبر 1H — للعرض فقط:</strong> بيانات فريم 1H المستقل (معزول تماماً عن فرص 4H وForward Tracker).
+        </div>
+        <div class="calc-section">
+          <div class="calc-sec-title">
+            <span>خطة 1H والأهداف (${esc(verdictLabel)})</span>
+            ${exitTxt ? `<small class="ltr">توزيع T1/T2: ${esc(exitTxt)}</small>` : ""}
+          </div>
+          <div class="kv-list">
+            <div class="kv-row"><span class="kv-k">نطاق الدخول${dcaTxt ? ` (<span class="ltr">${esc(dcaTxt)}</span>)` : ""}</span><span class="kv-v ltr">${esc(entryZoneTxt)}</span></div>
+            <div class="kv-row"><span class="kv-k">سعر الإلغاء (الوقف)</span><span class="kv-v ltr delta-down">${esc(fmtPrice(plan.invalidation))}${isFiniteNum(plan.risk_pct) ? ` (-${plan.risk_pct.toFixed(2)}%)` : ""}</span></div>
+            <div class="kv-row"><span class="kv-k">الهدف الأول (<span class="ltr">T1</span>)</span><span class="kv-v ltr delta-up">${esc(fmtPrice(t1Px))}${isFiniteNum(plan.target_1_pct) ? ` (${esc(fmtPct(plan.target_1_pct, 2))})` : ""}</span></div>
+            <div class="kv-row"><span class="kv-k">الهدف الثاني (<span class="ltr">T2</span>)</span><span class="kv-v ltr delta-up">${esc(fmtPrice(t2Px))}${isFiniteNum(plan.target_2_pct) ? ` (${esc(fmtPct(plan.target_2_pct, 2))})` : ""}</span></div>
+            ${
+              missingTrigger
+                ? `<div class="kv-row lab1h-missing-row"><span class="kv-k">الشرط الناقص</span><span class="kv-v">${esc(missingTrigger)}</span></div>`
+                : ""
+            }
+          </div>
+        </div>
+      `;
+    }
+
     container.innerHTML = `
+      ${lab1hPlanHtml}
+
       <div class="drawer-spark-wrap">
         <div class="calc-sec-title" style="margin-bottom:6px">
           <span>حركة آخر 48 شمعة</span>
@@ -2112,8 +2176,8 @@
 
     const candsHtml = candidates.length
       ? `<div class="lab1h-cand-list">${candidates
-          .slice(0, 6)
-          .map((c) => {
+          .slice(0, 8)
+          .map((c, idx) => {
             const { base, quote } = splitSymbol(c.symbol);
             const plan = c.plan || {};
             const setupLabel = SETUP_MAP[c.setup] || c.setup || "مراقبة";
@@ -2134,7 +2198,7 @@
             const verdictCls = c.verdict === "BUY_STAGED" ? "is-live" : c.verdict === "WAIT_TRIGGER" ? "is-pending" : "";
 
             return `
-              <div class="lab1h-cand-row">
+              <button class="lab1h-cand-row is-clickable" type="button" data-lab1h-cand-idx="${idx}" aria-label="${esc(`عرض تفاصيل ${c.symbol || ""} في مختبر 1H`)}">
                 <div class="lab1h-row-top">
                   <div class="lab1h-sym-wrap">
                     <span class="lab1h-sym ltr">${esc(base)}${quote ? `<span class="sym-quote">/${esc(quote)}</span>` : ""}</span>
@@ -2142,7 +2206,10 @@
                     <span class="lab1h-pill ltr">${esc(toNum(c.score))}/7</span>
                     <span class="lab1h-pill">${esc(isCounter ? "عكس 4H" : "مع 4H")}</span>
                   </div>
-                  <span class="ltr num" style="font-size:12px;font-weight:700;">${esc(fmtPrice(c.price))}</span>
+                  <span class="lab1h-price-wrap">
+                    <span class="ltr num" style="font-size:12px;font-weight:700;">${esc(fmtPrice(c.price))}</span>
+                    <span class="lab1h-tap-cue" aria-hidden="true">◂</span>
+                  </span>
                 </div>
                 <div class="lab1h-row-meta">
                   <span>${esc(setupLabel)}</span>
@@ -2150,7 +2217,7 @@
                   <span>وقف <strong class="ltr num">${stopPct !== null ? esc(`${stopPct.toFixed(2)}%`) : "—"}</strong></span>
                   <span>مدمج <strong class="ltr num">${isFiniteNum(rrBlended) ? esc(rrBlended.toFixed(2)) : "—"}</strong></span>
                 </div>
-              </div>
+              </button>
             `;
           })
           .join("")}</div>`
@@ -2411,12 +2478,26 @@
     container.innerHTML = `
       <div class="lab1h-banner">
         <span class="lab1h-banner-title">🧪 مختبر 1H الصامت (معزول تماماً عن 4H)</span>
-        <span class="lab1h-banner-note">بيانات تجريبية مستقلة · لا تؤثر على شاشة 4H أو Forward Tracker</span>
+        <span class="lab1h-banner-note">بيانات تجريبية مستقلة · اضغط على أي عملة لعرض التفاصيل الكاملة</span>
       </div>
       ${buildLab1hSnapshotHtml(state.lab1h.radar)}
       ${buildLab1hSummaryHtml(state.lab1h.summary)}
       ${buildLab1hTradesHtml(state.lab1h.trades)}
     `;
+
+    const cands1h = Array.isArray(state.lab1h.radar.data?.candidates)
+      ? state.lab1h.radar.data.candidates
+      : [];
+    const meta1h = state.lab1h.radar.data?.meta || {};
+    container.querySelectorAll("[data-lab1h-cand-idx]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const idx = Number(btn.dataset.lab1hCandIdx);
+        const cand = cands1h[idx];
+        if (!cand) return;
+        haptic("light");
+        openDrawer(cand, "details", { source: "1H", meta: meta1h });
+      });
+    });
   }
 
   async function loadLab1hData() {
