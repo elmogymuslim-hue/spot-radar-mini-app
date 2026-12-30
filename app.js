@@ -8,6 +8,7 @@
 
   const DATA_URL = "./data/spot_radar_latest.json";
   const FORWARD_TRACKER_URL = "./data/forward_tracker_summary.json";
+  const NEAR_MISS_TRACKER_URL = "./data/near_miss_tracker.json";
   const LAB_1H_RADAR_URL = "./data/spot_radar_1h_latest.json";
   const LAB_1H_SUMMARY_URL = "./data/lab_1h_summary.json";
   const LAB_1H_TRADES_CSV_URL = "./data/lab_1h_trades.csv";
@@ -32,6 +33,7 @@
     calc: loadPrefs(),
     lastSparkId: 0,
     forwardTracker: { status: "idle", data: null, error: null },
+    nearMiss: { status: "idle", data: null, error: null },
     lab1h: {
       radar: { status: "idle", data: null, error: null },
       summary: { status: "idle", data: null, error: null },
@@ -2046,6 +2048,7 @@
       )}
       ${buildFtLiveBreakdownsHtml(data.live_breakdowns, live)}
       ${buildFtShadowSectionHtml(shadow, cfg)}
+      ${buildFtNearMissShadowSectionHtml(state.nearMiss)}
       ${buildFtFooterMetaHtml(cfg)}
     `;
   }
@@ -2079,6 +2082,187 @@
         error: err?.message || String(err),
       };
     }
+    renderForwardTracker();
+  }
+
+  // ---------------------------------------------------------------------------
+  // Isolated Clean 6/7 Near-Miss Manual Watchlist & Shadow Accordion
+  // ---------------------------------------------------------------------------
+
+  const NEAR_MISS_CHECK_LABELS = {
+    close_confirm: "تأكيد الإغلاق",
+    depth_borderline: "عمق دفتر الأوامر (حدّي)",
+    rvol_borderline: "حجم التداول RVOL",
+    rr_blended_borderline: "مدمج R:R (حدّي)",
+    rr_t1_borderline: "هدف T1 (حدّي)",
+    cloud_dist_borderline: "مسافة السحابة",
+    rs_btc_borderline: "القوة النسبية مقابل BTC",
+    setup_tier_watch: "نموذج مراقبة (غير أساسي)",
+    htf_ceiling_or_counter_1d: "توافق فريم 1D",
+  };
+
+  function buildNearMissWatchlistHtml(nmState) {
+    const data = nmState && nmState.status === "ok" && nmState.data && typeof nmState.data === "object"
+      ? nmState.data
+      : null;
+    const rawList = data && Array.isArray(data.current_watchlist) ? data.current_watchlist : [];
+    const items = rawList.filter((item) => item && typeof item === "object" && item.symbol).slice(0, 3);
+
+    if (!items.length) {
+      return '<div class="nm-quiet-empty">لا توجد فرص <span class="ltr num">6/7</span> نظيفة حالياً</div>';
+    }
+
+    const rowsHtml = items
+      .map((item) => {
+        const sym = String(item.symbol || "").toUpperCase();
+        const setupRaw = String(item.setup_type || "");
+        const setupAr = SETUP_MAP[setupRaw] || setupRaw || "مراقبة";
+        const priceTxt = isFiniteNum(item.price) ? fmtPrice(item.price) : "—";
+        const rrTxt = isFiniteNum(item.rr_blended) ? Number(item.rr_blended).toFixed(2) : "—";
+        const missingReason =
+          (typeof item.missing_reason_ar === "string" && item.missing_reason_ar.trim()) ||
+          NEAR_MISS_CHECK_LABELS[item.missing_check] ||
+          String(item.missing_check || "شرط واحد غير مكتمل");
+        return `
+          <div class="nm-row">
+            <div class="nm-row-top">
+              <div class="nm-row-id">
+                <span class="nm-sym ltr">${esc(sym)}</span>
+                <span class="nm-setup">${esc(setupAr)}</span>
+              </div>
+              <div class="nm-row-metrics">
+                <span class="nm-price ltr">${esc(priceTxt)}</span>
+                <span class="nm-rr">مدمج <strong class="ltr">${esc(rrTxt)}</strong></span>
+              </div>
+            </div>
+            <div class="nm-missing-tag">الناقص: ${esc(missingReason)}</div>
+          </div>
+        `;
+      })
+      .join("");
+
+    return `
+      <div class="nm-card">
+        <div class="nm-header">
+          <h3 class="nm-title">على الباب (<span class="ltr num">6/7</span> نظيفة — مراقبة يدوية فقط)</h3>
+          <span class="nm-disclaimer">مراقبة يدوية فقط — غير معتمد للدخول</span>
+        </div>
+        <div class="nm-rows">${rowsHtml}</div>
+      </div>
+    `;
+  }
+
+  function renderNearMissWatchlist() {
+    const el = document.getElementById("nearMissWatchlist");
+    if (!el) return;
+    el.innerHTML = buildNearMissWatchlistHtml(state.nearMiss);
+  }
+
+  function buildFtNearMissShadowSectionHtml(nmState) {
+    const data = nmState && nmState.status === "ok" && nmState.data && typeof nmState.data === "object"
+      ? nmState.data
+      : null;
+    const overall = data && data.overall && typeof data.overall === "object" ? data.overall : {};
+    const closedCount = isFiniteNum(overall.closed_count) ? Math.trunc(overall.closed_count) : 0;
+    const totalCount = isFiniteNum(overall.total_logged) ? Math.trunc(overall.total_logged) : 0;
+    const summaryMap =
+      data && data.summary_by_missing_check && typeof data.summary_by_missing_check === "object"
+        ? data.summary_by_missing_check
+        : {};
+    const keys = Object.keys(summaryMap);
+
+    let bodyHtml = "";
+    if (!keys.length) {
+      bodyHtml =
+        '<div class="ft-empty-note" style="margin-top: 6px;">لم تُسجَّل فرص <span class="ltr num">6/7</span> نظيفة في السجل الصامت بعد — يبدأ التجميع تلقائياً مع الدورات القادمة لتحليل صرامة الفلاتر.</div>';
+    } else {
+      const rowsHtml = keys
+        .map((key) => {
+          const row = summaryMap[key] || {};
+          const label =
+            (typeof row.label_ar === "string" && row.label_ar.trim()) ||
+            NEAR_MISS_CHECK_LABELS[key] ||
+            key;
+          const openCnt = isFiniteNum(row.open_count) ? Math.trunc(row.open_count) : 0;
+          const pendCnt = isFiniteNum(row.pending_count) ? Math.trunc(row.pending_count) : 0;
+          const activeTotal = openCnt + pendCnt;
+          const activeTag =
+            activeTotal > 0 ? `<span class="nm-active-mini">(${esc(activeTotal)} نشطة)</span>` : "";
+          const nClosed = isFiniteNum(row.total_closed) ? Math.trunc(row.total_closed) : 0;
+          const wrTxt = isFiniteNum(row.win_rate) ? `${Number(row.win_rate).toFixed(0)}%` : "—";
+          let avgRTxt = "—";
+          let avgRCls = "";
+          if (isFiniteNum(row.avg_r)) {
+            const val = Number(row.avg_r);
+            avgRTxt = `${val >= 0 ? "+" : ""}${val.toFixed(2)}R`;
+            if (val > 0) avgRCls = " is-pos";
+            else if (val < 0) avgRCls = " is-neg";
+          }
+          return `
+            <tr>
+              <td>${esc(label)}${activeTag}</td>
+              <td class="num-cell">${esc(nClosed)}</td>
+              <td class="num-cell">${esc(wrTxt)}</td>
+              <td class="num-cell${avgRCls}">${esc(avgRTxt)}</td>
+            </tr>
+          `;
+        })
+        .join("");
+
+      bodyHtml = `
+        <div class="nm-table-wrap">
+          <table class="nm-table" aria-label="سجل 6/7 الصامت حسب الشرط الناقص">
+            <thead>
+              <tr>
+                <th>الشرط الناقص</th>
+                <th class="ltr">المغلقة</th>
+                <th class="ltr">النجاح%</th>
+                <th class="ltr">متوسط R</th>
+              </tr>
+            </thead>
+            <tbody>${rowsHtml}</tbody>
+          </table>
+        </div>
+      `;
+    }
+
+    return `
+      <details class="ft-details ft-shadow-details ft-nm-details">
+        <summary>
+          <span class="ft-shadow-title-wrap">
+            <span class="ft-shadow-main-title">سجل <span class="ltr num">6/7</span> الصامت (تحليل الفلاتر)</span>
+            <span class="ft-shadow-sub">معزول تماماً عن <span class="ltr">LIVE_BUY_STAGED</span> و <span class="ltr">1.70–1.99</span></span>
+          </span>
+          <span class="ft-shadow-meta">
+            <span class="ft-shadow-pill ltr">${esc(closedCount)}/${esc(totalCount)}</span>
+            <span class="ft-details-chevron" aria-hidden="true">▾</span>
+          </span>
+        </summary>
+        <div class="ft-details-body" style="padding-top: 8px;">
+          ${bodyHtml}
+        </div>
+      </details>
+    `;
+  }
+
+  async function loadNearMissTracker() {
+    try {
+      const url = `${NEAR_MISS_TRACKER_URL}?_=${Date.now()}`;
+      const res = await fetch(url, { cache: "no-store" });
+      if (!res.ok) {
+        state.nearMiss = { status: "empty", data: null, error: null };
+      } else {
+        const data = await res.json();
+        if (data && typeof data === "object") {
+          state.nearMiss = { status: "ok", data, error: null };
+        } else {
+          state.nearMiss = { status: "empty", data: null, error: null };
+        }
+      }
+    } catch {
+      state.nearMiss = { status: "empty", data: null, error: null };
+    }
+    renderNearMissWatchlist();
     renderForwardTracker();
   }
 
@@ -2861,18 +3045,21 @@
       haptic("light");
       loadRadarData({ spin: true });
       loadForwardTracker();
+      loadNearMissTracker();
       loadLab1hData();
     });
     document.getElementById("errorRetryBtn").addEventListener("click", () => {
       haptic("light");
       loadRadarData({ spin: true });
       loadForwardTracker();
+      loadNearMissTracker();
       loadLab1hData();
     });
     document.getElementById("retryLiveBtn").addEventListener("click", () => {
       haptic("light");
       loadRadarData({ spin: true });
       loadForwardTracker();
+      loadNearMissTracker();
       loadLab1hData();
     });
     document.getElementById("loadDemoBtn").addEventListener("click", () => {
@@ -2926,8 +3113,10 @@
   function boot() {
     initTelegram();
     bindEvents();
+    renderNearMissWatchlist();
     loadRadarData();
     loadForwardTracker();
+    loadNearMissTracker();
     loadLab1hData();
   }
 

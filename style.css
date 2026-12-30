@@ -2753,4 +2753,204 @@ button {
   text-align: right;
 }
 
+/* ==========================================================================
+   Clean 6/7 Near-Miss Manual Watchlist & Collapsed Shadow Accordion
+   ========================================================================== */
+
+.nm-watchlist {
+  margin-top: 10px;
+}
+
+.nm-quiet-empty {
+  padding: 8px 11px;
+  border-radius: var(--r-md);
+  background: var(--surface-1);
+  border: 1px dashed var(--border-subtle);
+  color: var(--tg-hint);
+  font-size: 11.5px;
+  text-align: center;
+}
+
+.nm-card {
+  background: var(--surface-1);
+  border: 1px solid color-mix(in srgb, var(--warn-text) 28%, var(--border-subtle));
+  border-radius: var(--r-lg);
+  padding: 11px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.nm-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.nm-title {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--tg-text);
+}
+
+.nm-disclaimer {
+  font-size: 10px;
+  font-weight: 600;
+  color: var(--tg-hint);
+  background: var(--surface-2);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--r-pill);
+  padding: 2px 8px;
+  white-space: nowrap;
+}
+
+.nm-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.nm-row {
+  background: var(--surface-2);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--r-md);
+  padding: 8px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.nm-row-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.nm-row-id {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.nm-sym {
+  font-family: var(--font-mono);
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--tg-text);
+}
+
+.nm-setup {
+  font-size: 10.5px;
+  color: var(--tg-hint);
+  background: var(--surface-1);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--r-pill);
+  padding: 1px 7px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.nm-row-metrics {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+  font-size: 11.5px;
+}
+
+.nm-price {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  color: var(--tg-text);
+}
+
+.nm-rr {
+  font-size: 11px;
+  color: var(--tg-hint);
+}
+
+.nm-rr strong {
+  color: var(--accent-text);
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.nm-missing-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  align-self: flex-start;
+  padding: 3px 8px;
+  border-radius: var(--r-sm);
+  background: var(--warn-bg);
+  border: 1px solid rgba(234, 179, 73, 0.30);
+  color: var(--warn-text);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.35;
+}
+
+.nm-table-wrap {
+  width: 100%;
+  overflow-x: auto;
+}
+
+.nm-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 11px;
+}
+
+.nm-table th,
+.nm-table td {
+  padding: 6px 5px;
+  border-bottom: 1px solid var(--border-subtle);
+  text-align: right;
+  vertical-align: middle;
+}
+
+.nm-table th {
+  color: var(--tg-hint);
+  font-weight: 600;
+  font-size: 10.5px;
+  white-space: nowrap;
+}
+
+.nm-table tr:last-child td {
+  border-bottom: 0;
+}
+
+.nm-table td.num-cell {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  text-align: left;
+  direction: ltr;
+  white-space: nowrap;
+}
+
+.nm-table td.num-cell.is-pos {
+  color: var(--bull-text);
+  font-weight: 700;
+}
+
+.nm-table td.num-cell.is-neg {
+  color: var(--bear-text);
+  font-weight: 700;
+}
+
+.nm-active-mini {
+  display: inline-block;
+  margin-right: 4px;
+  font-size: 9.5px;
+  color: var(--accent-text);
+}
+
+
 
