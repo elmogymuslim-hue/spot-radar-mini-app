@@ -1,0 +1,27 @@
+{
+  "schema_version": "1.0.0",
+  "track": "NEAR_MISS_6OF7",
+  "updated_at_utc": "2026-12-30T16:09:18.690785+00:00",
+  "last_scan_candle_close_utc": "2026-12-30T16:00:00+00:00",
+  "config": {
+    "timeframe": "4H",
+    "fee_round_trip_pct": 0.3,
+    "entry_expiry_bars": 6,
+    "max_hold_bars": 60,
+    "cooldown_bars": 3,
+    "closed_history_cap": 150
+  },
+  "current_watchlist": [],
+  "overall": {
+    "total_logged": 0,
+    "pending_count": 0,
+    "open_count": 0,
+    "closed_count": 0,
+    "expired_count": 0,
+    "excluded_shadow_overlap_count": 0
+  },
+  "summary_by_missing_check": {},
+  "active_records": [],
+  "closed_records": [],
+  "cooldown_by_symbol": {}
+}
