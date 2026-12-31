@@ -37,6 +37,7 @@
     forwardTracker: { status: "idle", data: null, error: null },
     forwardTrades: { status: "idle", rows: [], error: null },
     nearMiss: { status: "idle", data: null, error: null },
+    ftOpenDetails: new Set(),
     lab1h: {
       radar: { status: "idle", data: null, error: null },
       summary: { status: "idle", data: null, error: null },
@@ -2045,10 +2046,11 @@
     const hasActivity =
       (isFiniteNum(liveStats?.total_signals) && liveStats.total_signals > 0) ||
       (isFiniteNum(liveStats?.closed) && liveStats.closed > 0);
+    const openAttr = state.ftOpenDetails.has("live-breakdowns") ? " open" : "";
 
     if (!breakdowns || typeof breakdowns !== "object" || !hasActivity) {
       return `
-        <details class="ft-details">
+        <details class="ft-details" data-ft-details="live-breakdowns"${openAttr}>
           <summary>
             <span>تفاصيل الأداء</span>
             <span class="ft-details-chevron" aria-hidden="true">▾</span>
@@ -2070,7 +2072,7 @@
       .join("");
 
     return `
-      <details class="ft-details">
+      <details class="ft-details" data-ft-details="live-breakdowns"${openAttr}>
         <summary>
           <span>تفاصيل الأداء (النموذج · البوابة · 1D · ±2%)</span>
           <span class="ft-details-chevron" aria-hidden="true">▾</span>
@@ -2082,12 +2084,13 @@
     `;
   }
 
-  function buildFtShadowSectionHtml(shadowStats, cfg) {
+  function buildFtShadowSectionHtml(shadowStats, cfg, detailsKey = "shadow-170-199") {
     if (!shadowStats || typeof shadowStats !== "object") return "";
     const closedCount = isFiniteNum(shadowStats.closed) ? Math.trunc(shadowStats.closed) : 0;
     const totalCount = isFiniteNum(shadowStats.total_signals) ? Math.trunc(shadowStats.total_signals) : 0;
+    const openAttr = state.ftOpenDetails.has(detailsKey) ? " open" : "";
     return `
-      <details class="ft-details ft-shadow-details">
+      <details class="ft-details ft-shadow-details" data-ft-details="${esc(detailsKey)}"${openAttr}>
         <summary>
           <span class="ft-shadow-title-wrap">
             <span class="ft-shadow-main-title">مراقبة صامتة — ليست توصية دخول</span>
@@ -2184,7 +2187,7 @@
         "لم تُغلق صفقات بعد — ستظهر الإحصائيات تلقائياً بعد أول فرص BUY_STAGED"
       )}
       ${buildFtLiveBreakdownsHtml(data.live_breakdowns, live)}
-      ${buildFtShadowSectionHtml(shadow, cfg)}
+      ${buildFtShadowSectionHtml(shadow, cfg, "shadow-170-199")}
       ${buildFtNearMissShadowSectionHtml(state.nearMiss)}
       ${buildFtFooterMetaHtml(cfg)}
     `;
@@ -2193,7 +2196,34 @@
   function renderForwardTracker() {
     const el = document.getElementById("forwardTrackerCard");
     if (!el) return;
+
+    // Preserve any currently open <details> accordions before replacing innerHTML
+    const existingDetails = el.querySelectorAll?.("details[data-ft-details]") || [];
+    existingDetails.forEach((d) => {
+      const key = d.dataset?.ftDetails || d.getAttribute?.("data-ft-details");
+      if (!key) return;
+      const isOpen = Boolean(d.open || (typeof d.hasAttribute === "function" && d.hasAttribute("open")));
+      if (isOpen) state.ftOpenDetails.add(key);
+      else state.ftOpenDetails.delete(key);
+    });
+
     el.innerHTML = buildForwardTrackerHtml(state.forwardTracker);
+
+    const renderedDetails = el.querySelectorAll?.("details[data-ft-details]") || [];
+    renderedDetails.forEach((d) => {
+      const key = d.dataset?.ftDetails || d.getAttribute?.("data-ft-details");
+      if (!key) return;
+      if (state.ftOpenDetails.has(key)) {
+        d.open = true;
+        if (typeof d.setAttribute === "function") d.setAttribute("open", "");
+      }
+      if (typeof d.addEventListener === "function") {
+        d.addEventListener("toggle", () => {
+          if (d.open) state.ftOpenDetails.add(key);
+          else state.ftOpenDetails.delete(key);
+        });
+      }
+    });
   }
 
   async function loadForwardTracker() {
@@ -2363,8 +2393,9 @@
       `;
     }
 
+    const openAttr = state.ftOpenDetails.has("shadow-near-miss") ? " open" : "";
     return `
-      <details class="ft-details ft-shadow-details ft-nm-details">
+      <details class="ft-details ft-shadow-details ft-nm-details" data-ft-details="shadow-near-miss"${openAttr}>
         <summary>
           <span class="ft-shadow-title-wrap">
             <span class="ft-shadow-main-title">سجل <span class="ltr num">6/7</span> الصامت (تحليل الفلاتر)</span>
@@ -3274,7 +3305,7 @@
           live,
           "لا توجد بيانات تفصيلية بعد — ستظهر مقارنات الوقف (<2% مقابل ≥2%) وتوافق 4H تلقائياً."
         )}
-        ${buildFtShadowSectionHtml(shadow, cfg)}
+        ${buildFtShadowSectionHtml(shadow, cfg, "lab1h-shadow-170-199")}
         ${buildFtFooterMetaHtml(cfg)}
       </section>
     `;
