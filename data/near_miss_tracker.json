@@ -1,8 +1,8 @@
 {
   "schema_version": "1.0.0",
   "track": "NEAR_MISS_6OF7",
-  "updated_at_utc": "2026-12-31T04:09:16.377651+00:00",
-  "last_scan_candle_close_utc": "2026-12-31T04:00:00+00:00",
+  "updated_at_utc": "2026-12-31T08:09:19.621182+00:00",
+  "last_scan_candle_close_utc": "2026-12-31T08:00:00+00:00",
   "config": {
     "timeframe": "4H",
     "fee_round_trip_pct": 0.3,
