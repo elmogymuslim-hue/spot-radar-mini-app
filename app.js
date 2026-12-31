@@ -8,6 +8,7 @@
 
   const DATA_URL = "./data/spot_radar_latest.json";
   const FORWARD_TRACKER_URL = "./data/forward_tracker_summary.json";
+  const FORWARD_TRADES_CSV_URL = "./data/forward_tracker_trades.csv";
   const NEAR_MISS_TRACKER_URL = "./data/near_miss_tracker.json";
   const LAB_1H_RADAR_URL = "./data/spot_radar_1h_latest.json";
   const LAB_1H_SUMMARY_URL = "./data/lab_1h_summary.json";
@@ -30,9 +31,11 @@
     drawerTab: "calc", // "calc" | "details"
     drawerSource: "4H", // "4H" | "1H"
     drawerMeta: null,
+    drawerTradeContext: null,
     calc: loadPrefs(),
     lastSparkId: 0,
     forwardTracker: { status: "idle", data: null, error: null },
+    forwardTrades: { status: "idle", rows: [], error: null },
     nearMiss: { status: "idle", data: null, error: null },
     lab1h: {
       radar: { status: "idle", data: null, error: null },
@@ -994,11 +997,12 @@
   // Candidate Drawer & Risk Calculator
   // ---------------------------------------------------------------------------
 
-  function openDrawer(candidate, tab = "calc", { source = "4H", meta = null } = {}) {
+  function openDrawer(candidate, tab = "calc", { source = "4H", meta = null, tradeContext = null } = {}) {
     state.activeCandidate = candidate;
     state.drawerTab = tab;
     state.drawerSource = source === "1H" ? "1H" : "4H";
     state.drawerMeta = meta || null;
+    state.drawerTradeContext = tradeContext || null;
 
     const backdrop = document.getElementById("drawerBackdrop");
     backdrop.hidden = false;
@@ -1024,6 +1028,7 @@
     state.activeCandidate = null;
     state.drawerSource = "4H";
     state.drawerMeta = null;
+    state.drawerTradeContext = null;
     try {
       tg?.BackButton?.hide?.();
     } catch {
@@ -1039,21 +1044,29 @@
     if (!c) return;
 
     const isLab1h = state.drawerSource === "1H";
+    const tradeContext = state.drawerTradeContext || null;
+    const isSnapshotFallback = Boolean(tradeContext && tradeContext.isSnapshotFallback);
     const meta = isLab1h
       ? state.drawerMeta || state.lab1h.radar.data?.meta || {}
-      : state.payload?.meta || {};
+      : state.drawerMeta || state.payload?.meta || {};
     const htf = meta.htf || (isLab1h ? "4H" : "1D");
     const minRr = toNum(meta.min_rr_net, 1.75);
     const counterHtf = isCounterHtf(c, htf);
-    const chasing = isChasing(c, minRr);
+    const chasing = isSnapshotFallback ? false : isChasing(c, minRr);
     const { base, quote } = splitSymbol(c.symbol);
     const setupText = SETUP_MAP[c.setup] || c.setup || "مراقبة";
+    const tradeTrackStr = String(tradeContext?.row?.track || "").toUpperCase();
+    const isShadowTrade = tradeTrackStr.includes("SHADOW");
 
     // Header
     document.getElementById("drawerHeaderInfo").innerHTML = `
       <div class="drawer-title-row">
         <h2 id="drawerTitle" class="drawer-title ltr">${esc(base)}${quote ? `<span class="sym-quote">/${esc(quote)}</span>` : ""}</h2>
-        <span class="score-pill ltr ${c.score >= 6 ? "score-high" : c.score >= 4 ? "score-mid" : "score-low"}">${toNum(c.score)}/7</span>
+        ${
+          isSnapshotFallback
+            ? `<span class="lab1h-pill ${isShadowTrade ? "" : "is-live"} ltr">${isShadowTrade ? "SHADOW" : "LIVE"}</span>`
+            : `<span class="score-pill ltr ${c.score >= 6 ? "score-high" : c.score >= 4 ? "score-mid" : "score-low"}">${toNum(c.score)}/7</span>`
+        }
         ${isLab1h ? `<span class="tag tag-lab1h">🧪 مختبر 1H — للعرض فقط</span>` : ""}
         ${counterHtf ? `<span class="tag tag-danger">⚠️ عكس <span class="ltr">${esc(htf)}</span></span>` : ""}
         ${chasing ? `<span class="tag tag-warn">⚠️ مطاردة</span>` : ""}
@@ -1061,7 +1074,7 @@
       <div class="drawer-sub">
         <span>${esc(setupText)}</span>
         <span>·</span>
-        <span>سعر الإغلاق <strong class="ltr num">${esc(fmtPrice(c.price))}</strong></span>
+        <span>${isSnapshotFallback ? "سعر الإشارة" : "سعر الإغلاق"} <strong class="ltr num">${esc(fmtPrice(c.price))}</strong></span>
       </div>
     `;
 
@@ -1078,16 +1091,29 @@
         : isLab1h
         ? "1H"
         : "4H";
+    const tradeContextBannerHtml = tradeContext
+      ? buildDrawerTradeContextHtml(tradeContext, state.drawerSource)
+      : "";
     if (state.drawerTab === "calc") {
       renderRiskCalculator(bodyEl, c, htf, counterHtf, chasing);
-      if (isLab1h) {
-        bodyEl.insertAdjacentHTML(
-          "afterbegin",
-          `<div class="lab1h-drawer-banner">🧪 <strong>مختبر 1H — للعرض فقط:</strong> حساب استرشادي مستقل ولا يختلط بفرص 4H أو Forward Tracker.</div>`
-        );
+      const topHtml = [
+        isLab1h
+          ? `<div class="lab1h-drawer-banner">🧪 <strong>مختبر 1H — للعرض فقط:</strong> حساب استرشادي مستقل ولا يختلط بفرص 4H أو Forward Tracker.</div>`
+          : "",
+        tradeContextBannerHtml,
+      ]
+        .filter(Boolean)
+        .join("");
+      if (topHtml) {
+        bodyEl.insertAdjacentHTML("afterbegin", topHtml);
       }
     } else {
-      renderCandidateDetails(bodyEl, c, htf, minRr, { isLab1h, timeframe: tfLabel });
+      renderCandidateDetails(bodyEl, c, htf, minRr, {
+        isLab1h,
+        timeframe: tfLabel,
+        isSnapshotFallback,
+        tradeContextHtml: tradeContextBannerHtml,
+      });
     }
     bodyEl.scrollTop = 0;
   }
@@ -1536,13 +1562,21 @@
     updateResults();
   }
 
-  function renderCandidateDetails(container, c, htf, minRr, { isLab1h = false, timeframe = "" } = {}) {
+  function renderCandidateDetails(
+    container,
+    c,
+    htf,
+    minRr,
+    { isLab1h = false, timeframe = "", isSnapshotFallback = false, tradeContextHtml = "" } = {}
+  ) {
     const plan = c.plan || {};
     const depth = c.depth || {};
     const mtf = c.mtf || {};
     const ltf = c.ltf || {};
     const checks = c.score_checks || {};
-    const { svg: bigSpark, pctChange: sparkPct } = buildSparklineSvg(c.sparkline_48, { width: 320, height: 76 });
+    const { svg: bigSpark, pctChange: sparkPct } = isSnapshotFallback
+      ? { svg: "", pctChange: null }
+      : buildSparklineSvg(c.sparkline_48, { width: 320, height: 76 });
     const pair = splitSymbol(c.symbol);
     const binanceUrl = `https://www.binance.com/en/trade/${encodeURIComponent(pair.quote ? `${pair.base}_${pair.quote}` : c.symbol)}?type=spot`;
 
@@ -1565,7 +1599,7 @@
 
     const cov = toNum(depth.coverage_pct, 0);
     const covIncomplete = Boolean(depth.coverage_incomplete);
-    const covLbl = !covIncomplete && cov >= 1.9 ? "±2%" : `±${cov.toFixed(2)}% (ناقص)`;
+    const covLbl = !covIncomplete && cov >= 1.9 ? "±2%" : cov > 0 ? `±${cov.toFixed(2)}% (ناقص)` : "±2%";
     const displayBidUsd = covIncomplete ? depth.bid_usdt_band : depth.bid_usdt_2pct;
     const displayAskUsd = covIncomplete ? depth.ask_usdt_band : depth.ask_usdt_2pct;
     const trackLabel = c.track === "TREND" ? "مسار الاتجاه" : c.track === "ACCUMULATION" ? "مسار التجميع المبكر" : "مراقبة";
@@ -1631,6 +1665,7 @@
 
     const planSectionHtml = `
       ${lab1hBannerHtml}
+      ${tradeContextHtml}
       <div class="calc-section">
         <div class="calc-sec-title">
           <span>خطة <span class="ltr">${esc(tfTitle)}</span> والأهداف (${esc(verdictLabel)})</span>
@@ -1640,9 +1675,9 @@
       </div>
     `;
 
-    container.innerHTML = `
-      ${planSectionHtml}
-
+    const sparkAndChecksHtml = isSnapshotFallback
+      ? ""
+      : `
       <div class="drawer-spark-wrap">
         <div class="calc-sec-title" style="margin-bottom:6px">
           <span>حركة آخر 48 شمعة</span>
@@ -1677,7 +1712,21 @@
             .join("")}
         </div>
       </div>
+    `;
 
+    const metricsSectionHtml = isSnapshotFallback
+      ? `
+      <div class="calc-section">
+        <div class="calc-sec-title"><span>بيانات الإشارة المحفوظة</span></div>
+        <div class="kv-list">
+          <div class="kv-row"><span class="kv-k">الإطار الأكبر (<span class="ltr">${esc(htf)}</span>)</span><span class="kv-v">${esc(mtf.cloud_pos === "BELOW" ? `عكس ${htf}` : `مع ${htf}`)}</span></div>
+          <div class="kv-row"><span class="kv-k"><span class="ltr">R:R (T1 / مدمج)</span></span><span class="kv-v ltr">${isFiniteNum(plan.rr_t1_net) ? plan.rr_t1_net.toFixed(2) : "—"} / ${isFiniteNum(plan.rr_blended_net) ? plan.rr_blended_net.toFixed(2) : "—"}</span></div>
+          ${c._snapshotGate ? `<div class="kv-row"><span class="kv-k">بوابة السوق وقت الإشارة</span><span class="kv-v">${esc(GATE_MAP[c._snapshotGate]?.label || c._snapshotGate)}</span></div>` : ""}
+          ${c._snapshotEntryMode ? `<div class="kv-row"><span class="kv-k">وضع التنفيذ</span><span class="kv-v ltr">${esc(c._snapshotEntryMode)}</span></div>` : ""}
+        </div>
+      </div>
+    `
+      : `
       <div class="calc-section">
         <div class="calc-sec-title"><span>المؤشرات والقوة النسبية</span></div>
         <div class="kv-list">
@@ -1691,15 +1740,34 @@
           <div class="kv-row"><span class="kv-k">مصدر الأهداف</span><span class="kv-v">${esc(plan.targets_source === "LIQUIDITY" ? "مستويات سيولة" : plan.targets_source === "MIXED" ? "مختلط" : "ATR")}</span></div>
         </div>
       </div>
+    `;
+
+    const hasDepthSnapshot =
+      depth.ok &&
+      (isFiniteNum(depth.bid_ask_ratio) ||
+        isFiniteNum(depth.spread_pct) ||
+        isFiniteNum(displayBidUsd) ||
+        isFiniteNum(depth.min_side_usdt_2pct));
+
+    container.innerHTML = `
+      ${planSectionHtml}
+      ${sparkAndChecksHtml}
+      ${metricsSectionHtml}
 
       ${
-        depth.ok
+        hasDepthSnapshot
           ? `<div class="calc-section">
               <div class="calc-sec-title"><span>عمق دفتر الطلبات (${esc(covLbl)})</span></div>
               <div class="kv-list">
                 <div class="kv-row"><span class="kv-k">نسبة الشراء / البيع</span><span class="kv-v ltr">${isFiniteNum(depth.bid_ask_ratio) ? `${depth.bid_ask_ratio.toFixed(2)}x` : "—"}</span></div>
                 <div class="kv-row"><span class="kv-k">السبريد</span><span class="kv-v ltr">${isFiniteNum(depth.spread_pct) ? `${depth.spread_pct.toFixed(3)}%` : "—"}</span></div>
-                <div class="kv-row"><span class="kv-k">سيولة الشراء / البيع (${esc(covLbl)})</span><span class="kv-v ltr">${esc(fmtUsdCompact(displayBidUsd))} / ${esc(fmtUsdCompact(displayAskUsd))}</span></div>
+                ${
+                  isFiniteNum(displayBidUsd) || isFiniteNum(displayAskUsd)
+                    ? `<div class="kv-row"><span class="kv-k">سيولة الشراء / البيع (${esc(covLbl)})</span><span class="kv-v ltr">${esc(fmtUsdCompact(displayBidUsd))} / ${esc(fmtUsdCompact(displayAskUsd))}</span></div>`
+                    : isFiniteNum(depth.min_side_usdt_2pct)
+                    ? `<div class="kv-row"><span class="kv-k">أقل طرف عمق (±2%)</span><span class="kv-v ltr">${esc(fmtUsdCompact(depth.min_side_usdt_2pct))}</span></div>`
+                    : ""
+                }
                 ${depth.bid_wall?.price ? `<div class="kv-row"><span class="kv-k">أكبر جدار شراء (مجمع 0.25%)</span><span class="kv-v ltr">${esc(fmtPrice(depth.bid_wall.price))} (${esc(fmtUsdCompact(depth.bid_wall.usdt))})</span></div>` : ""}
                 ${depth.ask_wall?.price ? `<div class="kv-row"><span class="kv-k">أكبر جدار بيع (مجمع 0.25%)</span><span class="kv-v ltr">${esc(fmtPrice(depth.ask_wall.price))} (${esc(fmtUsdCompact(depth.ask_wall.usdt))})</span></div>` : ""}
               </div>
@@ -2267,6 +2335,421 @@
   }
 
   // ---------------------------------------------------------------------------
+  // Shared Trade Helpers & Latest 4H Radar LIVE Trades Card (Isolated LIVE Only)
+  // ---------------------------------------------------------------------------
+
+  const FT_TRADE_STATUS_LABELS = {
+    OPEN: { label: "مفتوحة", cls: "is-open" },
+    PENDING: { label: "معلّقة", cls: "is-pending" },
+    CLOSED: { label: "مغلقة", cls: "" },
+    UNFILLED: { label: "منتهية", cls: "" },
+    EXPIRED: { label: "منتهية", cls: "" },
+  };
+
+  const FT_TRADE_EXIT_LABELS = {
+    T1_AND_T2: "هدف T1 + T2",
+    T2_HIT: "هدف T2",
+    T1_THEN_BREAKEVEN: "T1 ثم تعادل",
+    T1_THEN_BE: "T1 ثم تعادل",
+    T1_THEN_BE_CONFLICT: "T1/تعادل (تعارض)",
+    T1_THEN_TIMEOUT: "T1 ثم انتهاء مدة",
+    STOP_LOSS: "وقف خسارة",
+    STOP_LOSS_CONFLICT: "وقف خسارة (تعارض)",
+    TIMEOUT: "انتهاء المدة",
+    expired_unfilled: "انتهت دون تعبئة",
+    ran_to_t1_before_fill: "سبق الدخول إلى T1",
+  };
+
+  function parseCsvBool(raw) {
+    if (typeof raw === "boolean") return raw;
+    const s = String(raw || "").trim().toLowerCase();
+    return s === "true" || s === "1" || s === "yes";
+  }
+
+  function parseCsvNum(raw) {
+    if (raw === null || raw === undefined || raw === "") return null;
+    const n = Number(raw);
+    return Number.isFinite(n) ? n : null;
+  }
+
+  function parseSplitCsv(raw, fallback = [50, 50]) {
+    if (Array.isArray(raw) && raw.length === 2) {
+      const a = Number(raw[0]);
+      const b = Number(raw[1]);
+      if (Number.isFinite(a) && Number.isFinite(b)) return [a, b];
+    }
+    const text = String(raw || "").trim();
+    if (text.includes("/")) {
+      const parts = text.split("/");
+      const a = Number(parts[0]);
+      const b = Number(parts[1]);
+      if (Number.isFinite(a) && Number.isFinite(b)) return [a, b];
+    }
+    return fallback;
+  }
+
+  function computeTradeStopPct(row) {
+    const direct = parseCsvNum(row.stop_pct);
+    if (direct !== null && direct > 0) return direct;
+    const entryMid = parseCsvNum(row.entry_mid);
+    const inv = parseCsvNum(row.invalidation);
+    if (entryMid !== null && inv !== null && entryMid > 0 && entryMid > inv) {
+      return ((entryMid - inv) / entryMid) * 100;
+    }
+    return null;
+  }
+
+  function orderTradesActiveFirst(rows) {
+    const priority = (row) => {
+      const st = String(row.status || "").trim().toUpperCase();
+      if (st === "OPEN") return 0;
+      if (st === "PENDING") return 1;
+      return 2;
+    };
+    return rows
+      .map((row, idx) => ({ row, idx }))
+      .sort((a, b) => {
+        const pa = priority(a.row);
+        const pb = priority(b.row);
+        if (pa !== pb) return pa - pb;
+        const ta = String(a.row.candle_close_utc || "");
+        const tb = String(b.row.candle_close_utc || "");
+        if (ta !== tb) return tb.localeCompare(ta);
+        return b.idx - a.idx;
+      })
+      .map((x) => x.row);
+  }
+
+  function getOrderedLive4hTrades(rows) {
+    if (!Array.isArray(rows)) return [];
+    const liveOnly = rows.filter(
+      (r) => r && String(r.track || "").trim().toUpperCase() === "LIVE_BUY_STAGED"
+    );
+    return orderTradesActiveFirst(liveOnly);
+  }
+
+  function buildDrawerTradeContextHtml(tradeContext, source) {
+    if (!tradeContext || !tradeContext.row) return "";
+    const row = tradeContext.row;
+    const isSnapshot = Boolean(tradeContext.isSnapshotFallback);
+    const statusKey = String(row.status || "").trim().toUpperCase();
+    const statusInfo = FT_TRADE_STATUS_LABELS[statusKey] || { label: statusKey || "—", cls: "" };
+    const isClosed = statusKey === "CLOSED";
+    const isActive = statusKey === "OPEN" || statusKey === "PENDING";
+    const rNum = parseCsvNum(row.r_multiple);
+    const statusPillCls = isClosed
+      ? rNum !== null && rNum > 0
+        ? "is-closed-pos"
+        : rNum !== null && rNum < 0
+        ? "is-closed-neg"
+        : ""
+      : statusInfo.cls;
+
+    const avgEntry = parseCsvNum(row.avg_entry);
+    const filledWeight = parseCsvNum(row.filled_weight);
+    const entryLow = parseCsvNum(row.entry_low);
+    const entryHigh = parseCsvNum(row.entry_high);
+    const closeHm = formatEetHm(row.candle_close_utc);
+    const exitReason = String(row.exit_reason || "").trim();
+    const exitLabel = exitReason ? FT_TRADE_EXIT_LABELS[exitReason] || exitReason : "";
+
+    const detailParts = [];
+    if (avgEntry !== null && avgEntry > 0) {
+      const fillPct = filledWeight !== null && filledWeight > 0 ? Math.round(filledWeight * 100) : null;
+      detailParts.push(
+        `دخول <strong class="ltr num">${esc(fmtPrice(avgEntry))}</strong>${fillPct !== null ? ` · تعبئة <strong class="ltr num">${esc(fillPct)}%</strong>` : ""}`
+      );
+    } else if (entryLow !== null && entryHigh !== null) {
+      detailParts.push(
+        `نطاق <strong class="ltr num">${esc(fmtPrice(entryLow))}–${esc(fmtPrice(entryHigh))}</strong>`
+      );
+    }
+    if (closeHm) {
+      detailParts.push(`إشارة <span class="ltr num">${esc(closeHm)}</span>`);
+    }
+    if (exitLabel) {
+      detailParts.push(esc(exitLabel));
+    }
+
+    const rBadgeHtml =
+      isClosed && rNum !== null
+        ? `<span class="lab1h-r-val ltr ${ftSignClass(rNum)}">${esc(fmtFtR(rNum, 2))}</span>`
+        : "";
+
+    const snapshotBadgeHtml = isSnapshot
+      ? `<div class="drawer-snapshot-badge">🕒 ${
+          isActive
+            ? "بيانات وقت إشارة الدخول — خارج المسح الحالي"
+            : "بيانات وقت إشارة الدخول — لقطة الصفقة المحفوظة"
+        }</div>`
+      : "";
+
+    const tfTag = source === "1H" ? "1H" : "4H";
+    return `
+      ${snapshotBadgeHtml}
+      <div class="drawer-trade-strip">
+        <div class="drawer-trade-strip-top">
+          <div class="lab1h-sym-wrap">
+            <span class="drawer-trade-strip-label">حالة الصفقة (<span class="ltr">${esc(tfTag)}</span>)</span>
+            <span class="lab1h-pill ${statusPillCls}">${esc(statusInfo.label)}</span>
+          </div>
+          ${rBadgeHtml}
+        </div>
+        ${
+          detailParts.length
+            ? `<div class="drawer-trade-strip-meta">${detailParts.map((p) => `<span>${p}</span>`).join("")}</div>`
+            : ""
+        }
+      </div>
+    `;
+  }
+
+  function synthesizeCandidateFromTradeRow(row, source) {
+    const isLab1h = source === "1H";
+    const htf = isLab1h ? "4H" : "1D";
+    const entryLow = parseCsvNum(row.entry_low);
+    const entryHigh = parseCsvNum(row.entry_high);
+    const entryMid = parseCsvNum(row.entry_mid);
+    const inv = parseCsvNum(row.invalidation);
+    const t1 = parseCsvNum(row.t1);
+    const t2 = parseCsvNum(row.t2);
+    const liveScanPx = parseCsvNum(row.live_price_at_scan);
+    const avgEntry = parseCsvNum(row.avg_entry);
+    const fee = parseCsvNum(row.fee_round_trip) ?? SPOT_ROUND_TRIP_FEE;
+
+    const isCounter = isLab1h
+      ? parseCsvBool(row.is_counter_htf) || String(row.htf_alignment || "").toUpperCase() === "COUNTER_HTF"
+      : parseCsvBool(row.is_counter_1d);
+
+    const refMid = entryMid ?? (entryLow !== null && entryHigh !== null ? (entryLow + entryHigh) / 2 : avgEntry ?? liveScanPx);
+    const stopRawPct = computeTradeStopPct(row);
+    const riskPct =
+      stopRawPct !== null ? stopRawPct + fee * 100 : null;
+    const t1Pct =
+      refMid !== null && refMid > 0 && t1 !== null ? ((t1 - refMid) / refMid) * 100 : null;
+    const t2Pct =
+      refMid !== null && refMid > 0 && t2 !== null ? ((t2 - refMid) / refMid) * 100 : null;
+
+    const dcaSplit = parseSplitCsv(row.dca_split, [50, 50]);
+    const exitSplit = parseSplitCsv(row.exit_split, isCounter ? [70, 30] : [50, 50]);
+
+    const baRatio = parseCsvNum(row.depth_bid_ask_ratio);
+    const spreadPct = parseCsvNum(row.depth_spread_pct);
+    const minSideUsd = parseCsvNum(row.depth_min_side_2pct_usd);
+    const covOk = parseCsvBool(row.depth_coverage_ok);
+    const hasDepth = baRatio !== null || spreadPct !== null || minSideUsd !== null;
+
+    const displayPx = liveScanPx ?? avgEntry ?? refMid ?? 0;
+    return {
+      symbol: String(row.symbol || "").trim().toUpperCase(),
+      verdict: "BUY_STAGED",
+      setup: String(row.setup || "").trim(),
+      score: 7,
+      price: displayPx,
+      mtf: {
+        available: true,
+        timeframe: htf,
+        cloud_pos: isCounter ? "BELOW" : "ABOVE",
+        trend: isCounter ? "BEARISH" : "BULLISH",
+      },
+      depth: hasDepth
+        ? {
+            ok: true,
+            bid_ask_ratio: baRatio,
+            spread_pct: spreadPct,
+            min_side_usdt_2pct: minSideUsd,
+            coverage_pct: covOk ? 2.0 : 0,
+            coverage_incomplete: !covOk,
+          }
+        : { ok: false },
+      plan: {
+        entry_zone:
+          entryLow !== null && entryHigh !== null ? [entryLow, entryHigh] : [],
+        entry_mid: refMid,
+        invalidation: inv,
+        risk_pct: riskPct,
+        targets: t1 !== null && t2 !== null ? [t1, t2] : [],
+        target_1_pct: t1Pct,
+        target_2_pct: t2Pct,
+        dca_split: dcaSplit,
+        exit_split: exitSplit,
+        rr_t1_net: parseCsvNum(row.rr_t1),
+        rr_blended_net: parseCsvNum(row.rr_blended_net),
+        live_mid_price: liveScanPx,
+      },
+      _snapshotGate: String(row.gate || "").trim(),
+      _snapshotEntryMode: String(row.entry_mode || "").trim(),
+    };
+  }
+
+  function openTradeRowDrawer(row, { source = "4H" } = {}) {
+    if (!row || !row.symbol) return;
+    const isLab1h = source === "1H";
+    const sym = String(row.symbol || "").trim().toUpperCase();
+    const statusKey = String(row.status || "").trim().toUpperCase();
+    const isActive = statusKey === "OPEN" || statusKey === "PENDING";
+
+    const liveCands = isLab1h
+      ? (Array.isArray(state.lab1h.radar.data?.candidates) ? state.lab1h.radar.data.candidates : [])
+      : (Array.isArray(state.payload?.candidates) ? state.payload.candidates : []);
+    const meta = isLab1h
+      ? state.lab1h.radar.data?.meta || { timeframe: "1H", htf: "4H" }
+      : state.payload?.meta || { timeframe: "4H", htf: "1D" };
+
+    // Case A ONLY for active (OPEN / PENDING) trades present in the current live scan.
+    // Closed / unfilled / expired trades ALWAYS use Case B (exact saved CSV snapshot).
+    const liveMatch = isActive
+      ? liveCands.find((c) => String(c?.symbol || "").trim().toUpperCase() === sym) || null
+      : null;
+
+    haptic("light");
+    if (liveMatch) {
+      openDrawer(liveMatch, "details", {
+        source,
+        meta,
+        tradeContext: { row, isSnapshotFallback: false },
+      });
+    } else {
+      const synth = synthesizeCandidateFromTradeRow(row, source);
+      openDrawer(synth, "details", {
+        source,
+        meta: {
+          timeframe: isLab1h ? "1H" : "4H",
+          htf: isLab1h ? "4H" : "1D",
+          min_rr_net: toNum(meta.min_rr_net, 1.75),
+        },
+        tradeContext: { row, isSnapshotFallback: true },
+      });
+    }
+  }
+
+  function buildForwardTradesHtml(tradesState) {
+    if (!tradesState || tradesState.status === "idle" || tradesState.status === "loading") {
+      return `
+        <div class="ft-header">
+          <div class="ft-title-group">
+            <h2 class="ft-title">أحدث صفقات رادار <span class="ltr">4H</span></h2>
+            <span class="ft-subtitle"><span class="ltr">LIVE_BUY_STAGED</span></span>
+          </div>
+        </div>
+        <div class="ft-empty-note">جارٍ تحميل سجل صفقات رادار 4H…</div>
+      `;
+    }
+
+    const liveRows = getOrderedLive4hTrades(tradesState.rows);
+    if (tradesState.status === "error" || !liveRows.length) {
+      return `
+        <div class="ft-header">
+          <div class="ft-title-group">
+            <h2 class="ft-title">أحدث صفقات رادار <span class="ltr">4H</span></h2>
+            <span class="ft-subtitle"><span class="ltr">LIVE_BUY_STAGED</span></span>
+          </div>
+        </div>
+        <div class="ft-empty-note">لا توجد صفقات مسجّلة في رادار 4H حتى الآن.</div>
+      `;
+    }
+
+    const recent = liveRows.slice(0, 15);
+    const itemsHtml = recent
+      .map((row, idx) => {
+        const { base, quote } = splitSymbol(row.symbol);
+        const setupLabel = SETUP_MAP[row.setup] || row.setup || "—";
+        const isCounter = parseCsvBool(row.is_counter_1d);
+        const htfLabel = isCounter ? "عكس 1D" : "مع 1D";
+        const stopVal = computeTradeStopPct(row);
+        const stopLabel = stopVal !== null ? `${stopVal.toFixed(2)}%` : "—";
+        const statusKey = String(row.status || "").trim().toUpperCase();
+        const statusInfo = FT_TRADE_STATUS_LABELS[statusKey] || { label: statusKey || "—", cls: "" };
+        const rNum = parseCsvNum(row.r_multiple);
+        const isClosed = statusKey === "CLOSED";
+        const rText = isClosed && rNum !== null ? fmtFtR(rNum, 2) : "—";
+        const rCls = isClosed && rNum !== null ? ftSignClass(rNum) : "";
+        const statusPillCls = isClosed
+          ? rNum !== null && rNum > 0
+            ? "is-closed-pos"
+            : rNum !== null && rNum < 0
+            ? "is-closed-neg"
+            : ""
+          : statusInfo.cls;
+        const exitReason = String(row.exit_reason || "").trim();
+        const exitLabel = exitReason ? FT_TRADE_EXIT_LABELS[exitReason] || exitReason : "";
+        const closeHm = formatEetHm(row.candle_close_utc);
+
+        return `
+          <button class="lab1h-trade-row is-clickable" type="button" data-ft-trade-idx="${idx}" aria-label="${esc(`عرض تفاصيل صفقة ${row.symbol || ""} على رادار 4H`)}">
+            <div class="lab1h-row-top">
+              <div class="lab1h-sym-wrap">
+                <span class="lab1h-sym ltr">${esc(base)}${quote ? `<span class="sym-quote">/${esc(quote)}</span>` : ""}</span>
+                <span class="lab1h-pill is-live ltr">LIVE</span>
+                <span class="lab1h-pill ${statusPillCls}">${esc(statusInfo.label)}</span>
+              </div>
+              <span class="lab1h-price-wrap">
+                <span class="lab1h-r-val ltr ${rCls}">${esc(rText)}</span>
+                <span class="trade-row-chevron" aria-hidden="true">‹</span>
+              </span>
+            </div>
+            <div class="lab1h-row-meta">
+              <span>${esc(setupLabel)} · ${esc(htfLabel)}</span>
+              <span>وقف <strong class="ltr num">${esc(stopLabel)}</strong></span>
+              ${exitLabel ? `<span>${esc(exitLabel)}</span>` : closeHm ? `<span class="ltr num">${esc(closeHm)}</span>` : ""}
+            </div>
+          </button>
+        `;
+      })
+      .join("");
+
+    return `
+      <div class="ft-header">
+        <div class="ft-title-group">
+          <h2 class="ft-title">أحدث صفقات رادار <span class="ltr">4H</span></h2>
+          <span class="ft-subtitle">عرض آخر <span class="ltr num">${esc(recent.length)}</span> من <span class="ltr num">${esc(liveRows.length)}</span></span>
+        </div>
+      </div>
+      <div class="lab1h-trades-list">${itemsHtml}</div>
+    `;
+  }
+
+  function renderForwardTrades() {
+    const el = document.getElementById("forwardTradesCard");
+    if (!el) return;
+    el.hidden = state.activeTab === "lab1h";
+    el.innerHTML = buildForwardTradesHtml(state.forwardTrades);
+
+    const ordered = getOrderedLive4hTrades(state.forwardTrades.rows).slice(0, 15);
+    el.querySelectorAll("[data-ft-trade-idx]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const idx = Number(btn.dataset.ftTradeIdx);
+        const row = ordered[idx];
+        if (!row) return;
+        openTradeRowDrawer(row, { source: "4H" });
+      });
+    });
+  }
+
+  async function loadForwardTrades() {
+    if (state.forwardTrades.status === "idle") {
+      state.forwardTrades = { status: "loading", rows: [], error: null };
+      renderForwardTrades();
+    }
+    try {
+      const url = `${FORWARD_TRADES_CSV_URL}?_=${Date.now()}`;
+      const res = await fetch(url, { cache: "no-store" });
+      if (!res.ok) {
+        throw new Error(`HTTP ${res.status}`);
+      }
+      const text = await res.text();
+      state.forwardTrades = { status: "ok", rows: parseLab1hCsv(text), error: null };
+    } catch (err) {
+      state.forwardTrades = {
+        status: "error",
+        rows: [],
+        error: err?.message || String(err),
+      };
+    }
+    renderForwardTrades();
+  }
+
+  // ---------------------------------------------------------------------------
   // Isolated 1H Silent Lab Tab (Completely Separate from 4H Radar & Forward Tracker)
   // ---------------------------------------------------------------------------
 
@@ -2618,46 +3101,54 @@
       `;
     }
 
-    const recent = [...rows].reverse().slice(0, 15);
+    const ordered = orderTradesActiveFirst(rows);
+    const recent = ordered.slice(0, 15);
     const itemsHtml = recent
-      .map((row) => {
+      .map((row, idx) => {
         const { base, quote } = splitSymbol(row.symbol);
         const isShadow = row.track === "LAB_1H_SHADOW_RR_170_199";
         const setupLabel = SETUP_MAP[row.setup] || row.setup || "—";
-        const htfLabel = LAB_1H_HTF_LABELS[row.htf_alignment] || (row.is_counter_htf === "True" ? "عكس 4H" : "مع 4H");
-        const stopVal = Number(row.stop_pct);
-        const stopLabel = Number.isFinite(stopVal) ? `${stopVal.toFixed(2)}%` : "—";
-        const statusInfo = LAB_1H_STATUS_LABELS[row.status] || { label: row.status || "—", cls: "" };
-        const rNum = Number(row.r_multiple);
-        const isClosed = row.status === "CLOSED";
-        const rText = isClosed && Number.isFinite(rNum) ? fmtFtR(rNum, 2) : "—";
-        const rCls = isClosed && Number.isFinite(rNum) ? ftSignClass(rNum) : "";
+        const htfLabel =
+          LAB_1H_HTF_LABELS[row.htf_alignment] ||
+          (parseCsvBool(row.is_counter_htf) ? "عكس 4H" : "مع 4H");
+        const stopVal = computeTradeStopPct(row);
+        const stopLabel = stopVal !== null ? `${stopVal.toFixed(2)}%` : "—";
+        const statusKey = String(row.status || "").trim().toUpperCase();
+        const statusInfo = LAB_1H_STATUS_LABELS[statusKey] || { label: statusKey || "—", cls: "" };
+        const rNum = parseCsvNum(row.r_multiple);
+        const isClosed = statusKey === "CLOSED";
+        const rText = isClosed && rNum !== null ? fmtFtR(rNum, 2) : "—";
+        const rCls = isClosed && rNum !== null ? ftSignClass(rNum) : "";
         const statusPillCls = isClosed
-          ? rNum > 0
+          ? rNum !== null && rNum > 0
             ? "is-closed-pos"
-            : rNum < 0
+            : rNum !== null && rNum < 0
             ? "is-closed-neg"
             : ""
           : statusInfo.cls;
-        const exitLabel = row.exit_reason ? LAB_1H_EXIT_LABELS[row.exit_reason] || row.exit_reason : "";
+        const exitReason = String(row.exit_reason || "").trim();
+        const exitLabel = exitReason ? LAB_1H_EXIT_LABELS[exitReason] || FT_TRADE_EXIT_LABELS[exitReason] || exitReason : "";
         const closeHm = formatEetHm(row.candle_close_utc);
 
         return `
-          <div class="lab1h-trade-row">
+          <button class="lab1h-trade-row is-clickable" type="button" data-lab1h-trade-idx="${idx}" aria-label="${esc(`عرض تفاصيل صفقة ${row.symbol || ""} في مختبر 1H`)}">
             <div class="lab1h-row-top">
               <div class="lab1h-sym-wrap">
                 <span class="lab1h-sym ltr">${esc(base)}${quote ? `<span class="sym-quote">/${esc(quote)}</span>` : ""}</span>
                 <span class="lab1h-pill ${isShadow ? "" : "is-live"} ltr">${isShadow ? "SHADOW" : "LIVE"}</span>
                 <span class="lab1h-pill ${statusPillCls}">${esc(statusInfo.label)}</span>
               </div>
-              <span class="lab1h-r-val ltr ${rCls}">${esc(rText)}</span>
+              <span class="lab1h-price-wrap">
+                <span class="lab1h-r-val ltr ${rCls}">${esc(rText)}</span>
+                <span class="trade-row-chevron" aria-hidden="true">‹</span>
+              </span>
             </div>
             <div class="lab1h-row-meta">
               <span>${esc(setupLabel)} · ${esc(htfLabel)}</span>
               <span>وقف <strong class="ltr num">${esc(stopLabel)}</strong></span>
               ${exitLabel ? `<span>${esc(exitLabel)}</span>` : closeHm ? `<span class="ltr num">${esc(closeHm)}</span>` : ""}
             </div>
-          </div>
+          </button>
         `;
       })
       .join("");
@@ -2692,7 +3183,7 @@
     container.innerHTML = `
       <div class="lab1h-banner">
         <span class="lab1h-banner-title">🧪 مختبر 1H الصامت (معزول تماماً عن 4H)</span>
-        <span class="lab1h-banner-note">بيانات تجريبية مستقلة · اضغط على أي عملة لعرض التفاصيل الكاملة</span>
+        <span class="lab1h-banner-note">بيانات تجريبية مستقلة · اضغط على أي عملة أو صفقة لعرض التفاصيل الكاملة</span>
       </div>
       ${buildLab1hSnapshotHtml(state.lab1h.radar)}
       ${buildLab1hSummaryHtml(state.lab1h.summary)}
@@ -2710,6 +3201,18 @@
         if (!cand) return;
         haptic("light");
         openDrawer(cand, "details", { source: "1H", meta: meta1h });
+      });
+    });
+
+    const ordered1hTrades = orderTradesActiveFirst(
+      Array.isArray(state.lab1h.trades.rows) ? state.lab1h.trades.rows : []
+    ).slice(0, 15);
+    container.querySelectorAll("[data-lab1h-trade-idx]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const idx = Number(btn.dataset.lab1hTradeIdx);
+        const row = ordered1hTrades[idx];
+        if (!row) return;
+        openTradeRowDrawer(row, { source: "1H" });
       });
     });
   }
@@ -3037,6 +3540,8 @@
         if (panelLab1h) panelLab1h.hidden = next !== "lab1h";
         const ftCard = document.getElementById("forwardTrackerCard");
         if (ftCard) ftCard.hidden = next === "lab1h";
+        const ftTradesCard = document.getElementById("forwardTradesCard");
+        if (ftTradesCard) ftTradesCard.hidden = next === "lab1h";
       });
     });
 
@@ -3045,6 +3550,7 @@
       haptic("light");
       loadRadarData({ spin: true });
       loadForwardTracker();
+      loadForwardTrades();
       loadNearMissTracker();
       loadLab1hData();
     });
@@ -3052,6 +3558,7 @@
       haptic("light");
       loadRadarData({ spin: true });
       loadForwardTracker();
+      loadForwardTrades();
       loadNearMissTracker();
       loadLab1hData();
     });
@@ -3059,6 +3566,7 @@
       haptic("light");
       loadRadarData({ spin: true });
       loadForwardTracker();
+      loadForwardTrades();
       loadNearMissTracker();
       loadLab1hData();
     });
@@ -3116,6 +3624,7 @@
     renderNearMissWatchlist();
     loadRadarData();
     loadForwardTracker();
+    loadForwardTrades();
     loadNearMissTracker();
     loadLab1hData();
   }
