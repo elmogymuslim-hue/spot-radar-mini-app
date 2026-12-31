@@ -1,6 +1,6 @@
 {
   "schema_version": "1.0.0",
-  "updated_at_utc": "2026-12-31T00:09:19.063010+00:00",
+  "updated_at_utc": "2026-12-31T04:09:16.236509+00:00",
   "config": {
     "timeframe": "4H",
     "fee_round_trip_pct": 0.3,
@@ -10,19 +10,19 @@
     "drawdown_note": "Sequential closed-trade equity curve assuming 1% equity risk per 1R."
   },
   "counts": {
-    "total_signals": 2,
+    "total_signals": 3,
     "pending": 1,
-    "open": 1,
-    "filled": 1,
+    "open": 2,
+    "filled": 2,
     "unfilled": 0,
     "closed": 0
   },
   "by_track": {
     "LIVE_BUY_STAGED": {
-      "total_signals": 2,
+      "total_signals": 3,
       "pending": 1,
-      "open": 1,
-      "filled": 1,
+      "open": 2,
+      "filled": 2,
       "unfilled": 0,
       "closed": 0,
       "win_rate_pct": null,
@@ -99,9 +99,9 @@
       },
       "SPRING": {
         "total_signals": 1,
-        "pending": 1,
-        "open": 0,
-        "filled": 0,
+        "pending": 0,
+        "open": 1,
+        "filled": 1,
         "unfilled": 0,
         "closed": 0,
         "win_rate_pct": null,
@@ -117,8 +117,8 @@
         "sample_note_ar": "عينة غير كافية للحكم النهائي (0/30 صفقة مغلقة)"
       },
       "ABSORPTION": {
-        "total_signals": 0,
-        "pending": 0,
+        "total_signals": 1,
+        "pending": 1,
         "open": 0,
         "filled": 0,
         "unfilled": 0,
@@ -138,10 +138,10 @@
     },
     "by_gate": {
       "OPEN": {
-        "total_signals": 2,
+        "total_signals": 3,
         "pending": 1,
-        "open": 1,
-        "filled": 1,
+        "open": 2,
+        "filled": 2,
         "unfilled": 0,
         "closed": 0,
         "win_rate_pct": null,
@@ -197,10 +197,10 @@
         "sample_note_ar": "عينة غير كافية للحكم النهائي (0/30 صفقة مغلقة)"
       },
       "COUNTER_1D": {
-        "total_signals": 1,
+        "total_signals": 2,
         "pending": 1,
-        "open": 0,
-        "filled": 0,
+        "open": 1,
+        "filled": 1,
         "unfilled": 0,
         "closed": 0,
         "win_rate_pct": null,
@@ -218,10 +218,10 @@
     },
     "by_depth_coverage": {
       "COMPLETE_2PCT": {
-        "total_signals": 2,
+        "total_signals": 3,
         "pending": 1,
-        "open": 1,
-        "filled": 1,
+        "open": 2,
+        "filled": 2,
         "unfilled": 0,
         "closed": 0,
         "win_rate_pct": null,
