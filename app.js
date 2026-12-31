@@ -1134,7 +1134,8 @@
         <h2 id="drawerTitle" class="drawer-title ltr">${esc(base)}${quote ? `<span class="sym-quote">/${esc(quote)}</span>` : ""}</h2>
         ${
           isSnapshotFallback
-            ? `<span class="lab1h-pill ${isShadowTrade ? "" : "is-live"} ltr">${isShadowTrade ? "SHADOW" : "LIVE"}</span>`
+            ? `<span class="lab1h-pill ${isShadowTrade ? "" : "is-live"} ltr">${isShadowTrade ? "SHADOW" : "LIVE"}</span>
+               <span class="score-pill ltr ${c.score >= 6 ? "score-high" : c.score >= 4 ? "score-mid" : "score-low"}">${toNum(c.score)}/7</span>`
             : `<span class="score-pill ltr ${c.score >= 6 ? "score-high" : c.score >= 4 ? "score-mid" : "score-low"}">${toNum(c.score)}/7</span>`
         }
         ${isLab1h ? `<span class="tag tag-lab1h">🧪 مختبر 1H — للعرض فقط</span>` : ""}
@@ -1165,7 +1166,7 @@
       ? buildDrawerTradeContextHtml(tradeContext, state.drawerSource)
       : "";
     if (state.drawerTab === "calc") {
-      renderRiskCalculator(bodyEl, c, htf, counterHtf, chasing);
+      renderRiskCalculator(bodyEl, c, htf, counterHtf, chasing, { isSnapshotFallback });
       const topHtml = [
         isLab1h
           ? `<div class="lab1h-drawer-banner">🧪 <strong>مختبر 1H — للعرض فقط:</strong> حساب استرشادي مستقل ولا يختلط بفرص 4H أو Forward Tracker.</div>`
@@ -1205,7 +1206,7 @@
     if (eLo > 0 && eHi > 0 && (w1 / eHi + w2 / eLo) > 0) {
       return 1 / ((w1 / eHi) + (w2 / eLo));
     }
-    return eHi || eLo || 0;
+    return eHi || eLo || toNum(plan.entry_mid, 0) || toNum(plan.live_mid_price, 0) || 0;
   }
 
   function computeRiskMetrics(c, counterHtf) {
@@ -1310,7 +1311,7 @@
     };
   }
 
-  function renderRiskCalculator(container, c, htf, counterHtf, chasing) {
+  function renderRiskCalculator(container, c, htf, counterHtf, chasing, { isSnapshotFallback = false } = {}) {
     const cfg = state.calc;
     const plan = c.plan || {};
     const riskPct = counterHtf ? cfg.riskPctCounter : cfg.riskPctNormal;
@@ -1405,7 +1406,7 @@
           <button class="preset-pill ${cfg.entryBasis === "mid" ? "is-active" : ""}" type="button" data-basis="mid">متوسط DCA</button>
           <button class="preset-pill ${cfg.entryBasis === "high" ? "is-active" : ""}" type="button" data-basis="high">أعلى النطاق</button>
           <button class="preset-pill ${cfg.entryBasis === "low" ? "is-active" : ""}" type="button" data-basis="low">أدنى النطاق</button>
-          ${hasLive ? `<button class="preset-pill ${cfg.entryBasis === "live" ? "is-active" : ""}" type="button" data-basis="live">الحي (${esc(fmtPrice(plan.live_mid_price))})</button>` : ""}
+          ${hasLive ? `<button class="preset-pill ${cfg.entryBasis === "live" ? "is-active" : ""}" type="button" data-basis="live">${isSnapshotFallback ? "سعر الإشارة" : "الحي"} (${esc(fmtPrice(plan.live_mid_price))})</button>` : ""}
         </div>
         <div class="preset-row" aria-label="نسبة الخروج عند الهدف الأول">
           <span style="font-size:11px;color:var(--tg-hint);align-self:center;margin-left:2px">خروج T1:</span>
@@ -2709,11 +2710,7 @@
         : "";
 
     const snapshotBadgeHtml = isSnapshot
-      ? `<div class="drawer-snapshot-badge">🕒 ${
-          isActive
-            ? "بيانات وقت إشارة الدخول — خارج المسح الحالي"
-            : "بيانات وقت إشارة الدخول — لقطة الصفقة المحفوظة"
-        }</div>`
+      ? `<div class="drawer-snapshot-badge">🕒 بيانات وقت إشارة الدخول — لقطة الصفقة المحفوظة</div>`
       : "";
 
     const tfTag = source === "1H" ? "1H" : "4H";
@@ -2753,7 +2750,20 @@
       ? parseCsvBool(row.is_counter_htf) || String(row.htf_alignment || "").toUpperCase() === "COUNTER_HTF"
       : parseCsvBool(row.is_counter_1d);
 
-    const refMid = entryMid ?? (entryLow !== null && entryHigh !== null ? (entryLow + entryHigh) / 2 : avgEntry ?? liveScanPx);
+    const trackUpper = String(row.track || "").trim().toUpperCase();
+    const isNearMiss = trackUpper.includes("NEAR_MISS");
+    const origScore = parseCsvNum(row.score) ?? (isNearMiss ? 6 : 7);
+
+    const zoneLow = entryLow ?? avgEntry ?? entryMid ?? entryHigh;
+    const zoneHigh = entryHigh ?? avgEntry ?? entryMid ?? entryLow;
+    const entryZone =
+      zoneLow !== null && zoneHigh !== null
+        ? [Math.min(zoneLow, zoneHigh), Math.max(zoneLow, zoneHigh)]
+        : [];
+
+    const refMid =
+      entryMid ??
+      (entryLow !== null && entryHigh !== null ? (entryLow + entryHigh) / 2 : avgEntry ?? liveScanPx ?? zoneHigh);
     const stopRawPct = computeTradeStopPct(row);
     const riskPct =
       stopRawPct !== null ? stopRawPct + fee * 100 : null;
@@ -2764,6 +2774,7 @@
 
     const dcaSplit = parseSplitCsv(row.dca_split, [50, 50]);
     const exitSplit = parseSplitCsv(row.exit_split, isCounter ? [70, 30] : [50, 50]);
+    const targets = t1 !== null && t2 !== null ? [t1, t2] : t1 !== null ? [t1] : [];
 
     const baRatio = parseCsvNum(row.depth_bid_ask_ratio);
     const spreadPct = parseCsvNum(row.depth_spread_pct);
@@ -2774,9 +2785,9 @@
     const displayPx = liveScanPx ?? avgEntry ?? refMid ?? 0;
     return {
       symbol: String(row.symbol || "").trim().toUpperCase(),
-      verdict: "BUY_STAGED",
+      verdict: isNearMiss ? "WAIT_TRIGGER" : "BUY_STAGED",
       setup: String(row.setup || "").trim(),
-      score: 7,
+      score: origScore,
       price: displayPx,
       mtf: {
         available: true,
@@ -2795,12 +2806,11 @@
           }
         : { ok: false },
       plan: {
-        entry_zone:
-          entryLow !== null && entryHigh !== null ? [entryLow, entryHigh] : [],
+        entry_zone: entryZone,
         entry_mid: refMid,
         invalidation: inv,
         risk_pct: riskPct,
-        targets: t1 !== null && t2 !== null ? [t1, t2] : [],
+        targets,
         target_1_pct: t1Pct,
         target_2_pct: t2Pct,
         dca_split: dcaSplit,
@@ -2817,42 +2827,23 @@
   function openTradeRowDrawer(row, { source = "4H" } = {}) {
     if (!row || !row.symbol) return;
     const isLab1h = source === "1H";
-    const sym = String(row.symbol || "").trim().toUpperCase();
-    const statusKey = String(row.status || "").trim().toUpperCase();
-    const isActive = statusKey === "OPEN" || statusKey === "PENDING";
-
-    const liveCands = isLab1h
-      ? (Array.isArray(state.lab1h.radar.data?.candidates) ? state.lab1h.radar.data.candidates : [])
-      : (Array.isArray(state.payload?.candidates) ? state.payload.candidates : []);
     const meta = isLab1h
       ? state.lab1h.radar.data?.meta || { timeframe: "1H", htf: "4H" }
       : state.payload?.meta || { timeframe: "4H", htf: "1D" };
 
-    // Case A ONLY for active (OPEN / PENDING) trades present in the current live scan.
-    // Closed / unfilled / expired trades ALWAYS use Case B (exact saved CSV snapshot).
-    const liveMatch = isActive
-      ? liveCands.find((c) => String(c?.symbol || "").trim().toUpperCase() === sym) || null
-      : null;
-
+    // Trades opened from 4H/1H tracker lists (OPEN, PENDING, CLOSED, EXPIRED, UNFILLED)
+    // ALWAYS render strictly from the saved trade snapshot — never overwritten by live radar scans.
     haptic("light");
-    if (liveMatch) {
-      openDrawer(liveMatch, "details", {
-        source,
-        meta,
-        tradeContext: { row, isSnapshotFallback: false },
-      });
-    } else {
-      const synth = synthesizeCandidateFromTradeRow(row, source);
-      openDrawer(synth, "details", {
-        source,
-        meta: {
-          timeframe: isLab1h ? "1H" : "4H",
-          htf: isLab1h ? "4H" : "1D",
-          min_rr_net: toNum(meta.min_rr_net, 1.75),
-        },
-        tradeContext: { row, isSnapshotFallback: true },
-      });
-    }
+    const synth = synthesizeCandidateFromTradeRow(row, source);
+    openDrawer(synth, "details", {
+      source,
+      meta: {
+        timeframe: isLab1h ? "1H" : "4H",
+        htf: isLab1h ? "4H" : "1D",
+        min_rr_net: toNum(meta.min_rr_net, 1.75),
+      },
+      tradeContext: { row, isSnapshotFallback: true },
+    });
   }
 
   function buildForwardTradesHtml(tradesState) {
