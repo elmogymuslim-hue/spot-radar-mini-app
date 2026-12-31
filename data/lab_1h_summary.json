@@ -1,6 +1,6 @@
 {
   "schema_version": "1.0.0",
-  "updated_at_utc": "2026-12-31T08:16:17.994884+00:00",
+  "updated_at_utc": "2026-12-31T10:16:17.963586+00:00",
   "config": {
     "timeframe": "1H",
     "htf": "4H",
@@ -13,18 +13,18 @@
   },
   "counts": {
     "total_signals": 2,
-    "pending": 1,
-    "open": 1,
-    "filled": 1,
+    "pending": 0,
+    "open": 2,
+    "filled": 2,
     "unfilled": 0,
     "closed": 0
   },
   "by_track": {
     "LAB_1H_BUY_STAGED": {
       "total_signals": 2,
-      "pending": 1,
-      "open": 1,
-      "filled": 1,
+      "pending": 0,
+      "open": 2,
+      "filled": 2,
       "unfilled": 0,
       "closed": 0,
       "win_rate_pct": null,
@@ -82,9 +82,9 @@
       },
       "NO_SUPPLY": {
         "total_signals": 1,
-        "pending": 1,
-        "open": 0,
-        "filled": 0,
+        "pending": 0,
+        "open": 1,
+        "filled": 1,
         "unfilled": 0,
         "closed": 0,
         "win_rate_pct": null,
@@ -160,9 +160,9 @@
       },
       "GE_2PCT": {
         "total_signals": 2,
-        "pending": 1,
-        "open": 1,
-        "filled": 1,
+        "pending": 0,
+        "open": 2,
+        "filled": 2,
         "unfilled": 0,
         "closed": 0,
         "win_rate_pct": null,
@@ -181,9 +181,9 @@
     "by_htf": {
       "WITH_HTF": {
         "total_signals": 2,
-        "pending": 1,
-        "open": 1,
-        "filled": 1,
+        "pending": 0,
+        "open": 2,
+        "filled": 2,
         "unfilled": 0,
         "closed": 0,
         "win_rate_pct": null,
@@ -221,9 +221,9 @@
     "by_gate": {
       "OPEN": {
         "total_signals": 2,
-        "pending": 1,
-        "open": 1,
-        "filled": 1,
+        "pending": 0,
+        "open": 2,
+        "filled": 2,
         "unfilled": 0,
         "closed": 0,
         "win_rate_pct": null,
@@ -261,9 +261,9 @@
     "by_depth_coverage": {
       "COMPLETE_2PCT": {
         "total_signals": 2,
-        "pending": 1,
-        "open": 1,
-        "filled": 1,
+        "pending": 0,
+        "open": 2,
+        "filled": 2,
         "unfilled": 0,
         "closed": 0,
         "win_rate_pct": null,
