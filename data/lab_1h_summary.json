@@ -1,6 +1,6 @@
 {
   "schema_version": "1.0.0",
-  "updated_at_utc": "2026-12-31T00:16:16.705018+00:00",
+  "updated_at_utc": "2026-12-31T02:16:19.478782+00:00",
   "config": {
     "timeframe": "1H",
     "htf": "4H",
@@ -12,8 +12,8 @@
     "drawdown_note": "Sequential closed-trade equity curve assuming 1% equity risk per 1R (1H isolated lab)."
   },
   "counts": {
-    "total_signals": 0,
-    "pending": 0,
+    "total_signals": 1,
+    "pending": 1,
     "open": 0,
     "filled": 0,
     "unfilled": 0,
@@ -21,8 +21,8 @@
   },
   "by_track": {
     "LAB_1H_BUY_STAGED": {
-      "total_signals": 0,
-      "pending": 0,
+      "total_signals": 1,
+      "pending": 1,
       "open": 0,
       "filled": 0,
       "unfilled": 0,
@@ -62,8 +62,8 @@
   "live_breakdowns": {
     "by_setup": {
       "FRESH_BREAKOUT": {
-        "total_signals": 0,
-        "pending": 0,
+        "total_signals": 1,
+        "pending": 1,
         "open": 0,
         "filled": 0,
         "unfilled": 0,
@@ -159,8 +159,8 @@
         "sample_note_ar": "عينة غير كافية للحكم النهائي (0/30 صفقة مغلقة)"
       },
       "GE_2PCT": {
-        "total_signals": 0,
-        "pending": 0,
+        "total_signals": 1,
+        "pending": 1,
         "open": 0,
         "filled": 0,
         "unfilled": 0,
@@ -180,8 +180,8 @@
     },
     "by_htf": {
       "WITH_HTF": {
-        "total_signals": 0,
-        "pending": 0,
+        "total_signals": 1,
+        "pending": 1,
         "open": 0,
         "filled": 0,
         "unfilled": 0,
@@ -220,8 +220,8 @@
     },
     "by_gate": {
       "OPEN": {
-        "total_signals": 0,
-        "pending": 0,
+        "total_signals": 1,
+        "pending": 1,
         "open": 0,
         "filled": 0,
         "unfilled": 0,
@@ -260,8 +260,8 @@
     },
     "by_depth_coverage": {
       "COMPLETE_2PCT": {
-        "total_signals": 0,
-        "pending": 0,
+        "total_signals": 1,
+        "pending": 1,
         "open": 0,
         "filled": 0,
         "unfilled": 0,
