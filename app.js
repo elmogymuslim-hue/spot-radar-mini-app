@@ -321,6 +321,75 @@
     }
   }
 
+  function parseIsoMsSafe(isoStr) {
+    if (isoStr === null || isoStr === undefined) return null;
+    const text = String(isoStr).trim();
+    if (!text) return null;
+    const ms = Date.parse(text);
+    return Number.isFinite(ms) ? ms : null;
+  }
+
+  function formatEetDateTime(isoStr, { includeTz = false } = {}) {
+    const ms = parseIsoMsSafe(isoStr);
+    if (ms === null) return "";
+    const dt = new Date(ms);
+    try {
+      const parts = new Intl.DateTimeFormat("en-GB", {
+        timeZone: "Africa/Cairo",
+        year: "numeric",
+        month: "2-digit",
+        day: "2-digit",
+        hour: "2-digit",
+        minute: "2-digit",
+        second: "2-digit",
+        hourCycle: "h23",
+      }).formatToParts(dt);
+      const pick = (t) => Number(parts.find((p) => p.type === t)?.value ?? 0);
+      const cairoUtcMs = Date.UTC(
+        pick("year"),
+        pick("month") - 1,
+        pick("day"),
+        pick("hour"),
+        pick("minute"),
+        pick("second")
+      );
+      const offsetMin = Math.round((cairoUtcMs - ms) / 60000);
+      const tz = offsetMin >= 150 ? "EEST" : "EET";
+      const dd = String(pick("day")).padStart(2, "0");
+      const mo = String(pick("month")).padStart(2, "0");
+      const h24 = pick("hour");
+      const h12 = h24 % 12 || 12;
+      const ampm = h24 >= 12 ? "PM" : "AM";
+      const mm = String(pick("minute")).padStart(2, "0");
+      return includeTz ? `${dd}/${mo} · ${h12}:${mm} ${ampm} ${tz}` : `${dd}/${mo} · ${h12}:${mm} ${ampm}`;
+    } catch {
+      const eet = new Date(ms + 2 * 3600 * 1000);
+      const dd = String(eet.getUTCDate()).padStart(2, "0");
+      const mo = String(eet.getUTCMonth() + 1).padStart(2, "0");
+      const h24 = eet.getUTCHours();
+      const h12 = h24 % 12 || 12;
+      const ampm = h24 >= 12 ? "PM" : "AM";
+      const mm = String(eet.getUTCMinutes()).padStart(2, "0");
+      return includeTz ? `${dd}/${mo} · ${h12}:${mm} ${ampm} EET` : `${dd}/${mo} · ${h12}:${mm} ${ampm}`;
+    }
+  }
+
+  function formatDurationAr(ms, { prefix = "" } = {}) {
+    if (!Number.isFinite(ms)) return "";
+    const clamped = Math.max(0, ms);
+    const totalMins = Math.floor(clamped / 60000);
+    if (totalMins < 60) {
+      return `${prefix}${totalMins}د`;
+    }
+    const totalHours = Math.floor(totalMins / 60);
+    if (totalHours < 24) {
+      return `${prefix}${totalHours}س`;
+    }
+    const days = Math.floor(totalHours / 24);
+    const remHours = totalHours % 24;
+    return remHours > 0 ? `${prefix}${days}ي ${remHours}س` : `${prefix}${days}ي`;
+  }
+
   // ---------------------------------------------------------------------------
   // Domain Labels (matched to src/spot_universe_scanner.py v1.4.0)
   // ---------------------------------------------------------------------------
@@ -2428,6 +2497,116 @@
     return orderTradesActiveFirst(liveOnly);
   }
 
+  function buildTradeTimeInfo(row, source) {
+    const isLab1h = source === "1H";
+    const barHours = isLab1h ? 1 : 4;
+    const maxHoldBars = isLab1h ? 72 : 60;
+    const entryExpiryBars = 6;
+    const statusKey = String(row?.status || "").trim().toUpperCase();
+
+    const signalIso = String(row?.candle_close_utc || "").trim();
+    const fillIso = String(row?.fill_close_time_utc || row?.filled_at_utc || row?.entry_fill_utc || "").trim();
+    const exitIso = String(row?.exit_close_time_utc || row?.closed_at_utc || row?.exit_time_utc || "").trim();
+
+    const signalMs = parseIsoMsSafe(signalIso);
+    const fillMs = parseIsoMsSafe(fillIso);
+    const exitMs = parseIsoMsSafe(exitIso);
+    const nowMs = Date.now();
+
+    const durationBarsRaw = parseCsvNum(row?.duration_bars ?? row?.bars_held);
+    const barsElapsedRaw = parseCsvNum(row?.bars_elapsed_since_signal);
+
+    const signalShortEet = formatEetDateTime(signalIso, { includeTz: false });
+    const fillShortEet = formatEetDateTime(fillIso, { includeTz: false });
+    const signalFullEet = formatEetDateTime(signalIso, { includeTz: true });
+    const fillFullEet = formatEetDateTime(fillIso, { includeTz: true });
+    const exitFullEet = formatEetDateTime(exitIso, { includeTz: true });
+
+    const isOpen = statusKey === "OPEN";
+    const isPending = statusKey === "PENDING";
+    const isEnded = statusKey === "CLOSED" || statusKey === "UNFILLED" || statusKey === "EXPIRED";
+
+    // Row primary compact date/time (fill time for OPEN/filled trades, signal time otherwise)
+    const rowDateTime = isPending
+      ? signalShortEet
+      : (fillShortEet || signalShortEet);
+
+    let durationMs = null;
+    let rowDurationLabel = "";
+    let durationPlain = "";
+
+    if (isOpen) {
+      const startMs = fillMs ?? signalMs;
+      if (startMs !== null) {
+        durationMs = Math.max(0, nowMs - startMs);
+      } else if (durationBarsRaw !== null && durationBarsRaw > 0) {
+        durationMs = durationBarsRaw * barHours * 3600000;
+      }
+      if (durationMs !== null) {
+        rowDurationLabel = formatDurationAr(durationMs, { prefix: "منذ " });
+        durationPlain = formatDurationAr(durationMs);
+      }
+    } else if (isPending) {
+      if (signalMs !== null) {
+        durationMs = Math.max(0, nowMs - signalMs);
+      } else if (barsElapsedRaw !== null && barsElapsedRaw > 0) {
+        durationMs = barsElapsedRaw * barHours * 3600000;
+      }
+      if (durationMs !== null) {
+        rowDurationLabel = formatDurationAr(durationMs, { prefix: "منذ " });
+        durationPlain = formatDurationAr(durationMs);
+      }
+    } else if (isEnded) {
+      const startMs = fillMs ?? signalMs;
+      if (exitMs !== null && startMs !== null) {
+        durationMs = Math.max(0, exitMs - startMs);
+      } else if (durationBarsRaw !== null && durationBarsRaw > 0) {
+        durationMs = durationBarsRaw * barHours * 3600000;
+      } else if (barsElapsedRaw !== null && barsElapsedRaw > 0) {
+        durationMs = barsElapsedRaw * barHours * 3600000;
+      }
+      if (durationMs !== null) {
+        rowDurationLabel = formatDurationAr(durationMs, { prefix: "المدة " });
+        durationPlain = formatDurationAr(durationMs);
+      }
+    }
+
+    // Candle progress against time cap (X/60 for 4H, X/72 for 1H; X/6 expiry wait for PENDING)
+    let candleProgressText = "";
+    if (isOpen || statusKey === "CLOSED") {
+      let barsHeld = durationBarsRaw !== null && durationBarsRaw > 0 ? Math.trunc(durationBarsRaw) : null;
+      if (barsHeld === null && durationMs !== null) {
+        barsHeld = Math.max(1, Math.floor(durationMs / (barHours * 3600000)));
+      }
+      if (barsHeld !== null) {
+        candleProgressText = `${barsHeld}/${maxHoldBars} شمعة`;
+      }
+    } else if (isPending) {
+      const waitBars =
+        barsElapsedRaw !== null && barsElapsedRaw >= 0
+          ? Math.trunc(barsElapsedRaw)
+          : durationMs !== null
+          ? Math.floor(durationMs / (barHours * 3600000))
+          : null;
+      if (waitBars !== null) {
+        candleProgressText = `${waitBars}/${entryExpiryBars} شمعة انتظار`;
+      }
+    }
+
+    return {
+      signalShortEet,
+      fillShortEet,
+      signalFullEet,
+      fillFullEet,
+      exitFullEet,
+      rowDateTime,
+      rowDurationLabel,
+      durationPlain,
+      candleProgressText,
+      hasDistinctFillTime: Boolean(signalFullEet && fillFullEet && signalFullEet !== fillFullEet),
+    };
+  }
+
   function buildDrawerTradeContextHtml(tradeContext, source) {
     if (!tradeContext || !tradeContext.row) return "";
     const row = tradeContext.row;
@@ -2449,9 +2628,9 @@
     const filledWeight = parseCsvNum(row.filled_weight);
     const entryLow = parseCsvNum(row.entry_low);
     const entryHigh = parseCsvNum(row.entry_high);
-    const closeHm = formatEetHm(row.candle_close_utc);
     const exitReason = String(row.exit_reason || "").trim();
     const exitLabel = exitReason ? FT_TRADE_EXIT_LABELS[exitReason] || exitReason : "";
+    const timeInfo = buildTradeTimeInfo(row, source);
 
     const detailParts = [];
     if (avgEntry !== null && avgEntry > 0) {
@@ -2464,9 +2643,31 @@
         `نطاق <strong class="ltr num">${esc(fmtPrice(entryLow))}–${esc(fmtPrice(entryHigh))}</strong>`
       );
     }
-    if (closeHm) {
-      detailParts.push(`إشارة <span class="ltr num">${esc(closeHm)}</span>`);
+
+    if (timeInfo.hasDistinctFillTime) {
+      detailParts.push(`الإشارة <span class="ltr num">${esc(timeInfo.signalFullEet)}</span>`);
+      detailParts.push(`التعبئة <span class="ltr num">${esc(timeInfo.fillFullEet)}</span>`);
+    } else if (timeInfo.fillFullEet) {
+      detailParts.push(`الدخول <span class="ltr num">${esc(timeInfo.fillFullEet)}</span>`);
+    } else if (timeInfo.signalFullEet) {
+      detailParts.push(`الإشارة <span class="ltr num">${esc(timeInfo.signalFullEet)}</span>`);
     }
+
+    if (timeInfo.exitFullEet && !isActive) {
+      detailParts.push(`الإغلاق <span class="ltr num">${esc(timeInfo.exitFullEet)}</span>`);
+    }
+
+    if (timeInfo.durationPlain || timeInfo.candleProgressText) {
+      const durLabelPrefix = statusKey === "PENDING" ? "الانتظار" : "المدة";
+      const durCore = timeInfo.durationPlain
+        ? `<strong class="num">${esc(timeInfo.durationPlain)}</strong>`
+        : "";
+      const capPart = timeInfo.candleProgressText
+        ? `<span class="num">(${esc(timeInfo.candleProgressText)})</span>`
+        : "";
+      detailParts.push(`${durLabelPrefix}: ${[durCore, capPart].filter(Boolean).join(" ")}`);
+    }
+
     if (exitLabel) {
       detailParts.push(esc(exitLabel));
     }
@@ -2673,7 +2874,14 @@
           : statusInfo.cls;
         const exitReason = String(row.exit_reason || "").trim();
         const exitLabel = exitReason ? FT_TRADE_EXIT_LABELS[exitReason] || exitReason : "";
-        const closeHm = formatEetHm(row.candle_close_utc);
+        const timeInfo = buildTradeTimeInfo(row, "4H");
+        const timeLineHtml =
+          timeInfo.rowDateTime || timeInfo.rowDurationLabel
+            ? `<div class="trade-row-time-line">
+                ${timeInfo.rowDateTime ? `<span class="trade-time-chip ltr num">${esc(timeInfo.rowDateTime)}</span>` : ""}
+                ${timeInfo.rowDurationLabel ? `<span class="trade-dur-chip">${esc(timeInfo.rowDurationLabel)}</span>` : ""}
+              </div>`
+            : "";
 
         return `
           <button class="lab1h-trade-row is-clickable" type="button" data-ft-trade-idx="${idx}" aria-label="${esc(`عرض تفاصيل صفقة ${row.symbol || ""} على رادار 4H`)}">
@@ -2691,8 +2899,9 @@
             <div class="lab1h-row-meta">
               <span>${esc(setupLabel)} · ${esc(htfLabel)}</span>
               <span>وقف <strong class="ltr num">${esc(stopLabel)}</strong></span>
-              ${exitLabel ? `<span>${esc(exitLabel)}</span>` : closeHm ? `<span class="ltr num">${esc(closeHm)}</span>` : ""}
+              ${exitLabel ? `<span>${esc(exitLabel)}</span>` : ""}
             </div>
+            ${timeLineHtml}
           </button>
         `;
       })
@@ -3128,7 +3337,14 @@
           : statusInfo.cls;
         const exitReason = String(row.exit_reason || "").trim();
         const exitLabel = exitReason ? LAB_1H_EXIT_LABELS[exitReason] || FT_TRADE_EXIT_LABELS[exitReason] || exitReason : "";
-        const closeHm = formatEetHm(row.candle_close_utc);
+        const timeInfo = buildTradeTimeInfo(row, "1H");
+        const timeLineHtml =
+          timeInfo.rowDateTime || timeInfo.rowDurationLabel
+            ? `<div class="trade-row-time-line">
+                ${timeInfo.rowDateTime ? `<span class="trade-time-chip ltr num">${esc(timeInfo.rowDateTime)}</span>` : ""}
+                ${timeInfo.rowDurationLabel ? `<span class="trade-dur-chip">${esc(timeInfo.rowDurationLabel)}</span>` : ""}
+              </div>`
+            : "";
 
         return `
           <button class="lab1h-trade-row is-clickable" type="button" data-lab1h-trade-idx="${idx}" aria-label="${esc(`عرض تفاصيل صفقة ${row.symbol || ""} في مختبر 1H`)}">
@@ -3146,8 +3362,9 @@
             <div class="lab1h-row-meta">
               <span>${esc(setupLabel)} · ${esc(htfLabel)}</span>
               <span>وقف <strong class="ltr num">${esc(stopLabel)}</strong></span>
-              ${exitLabel ? `<span>${esc(exitLabel)}</span>` : closeHm ? `<span class="ltr num">${esc(closeHm)}</span>` : ""}
+              ${exitLabel ? `<span>${esc(exitLabel)}</span>` : ""}
             </div>
+            ${timeLineHtml}
           </button>
         `;
       })

@@ -3034,6 +3034,39 @@ button {
   color: var(--tg-text);
 }
 
+.trade-row-time-line {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-top: 4px;
+  margin-top: 1px;
+  border-top: 1px solid color-mix(in srgb, var(--border-subtle) 65%, transparent);
+  font-size: 10.5px;
+  color: var(--tg-hint);
+}
+
+.trade-time-chip {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  color: var(--tg-hint);
+}
+
+.trade-dur-chip {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 7px;
+  border-radius: var(--r-pill);
+  background: var(--surface-3);
+  border: 1px solid var(--border-subtle);
+  color: var(--tg-text);
+  font-size: 10px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+
 
 
 
