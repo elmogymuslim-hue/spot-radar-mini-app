@@ -1,6 +1,6 @@
 {
   "schema_version": "1.0.0",
-  "updated_at_utc": "2027-01-01T16:09:05.012947+00:00",
+  "updated_at_utc": "2027-01-01T20:09:04.901275+00:00",
   "config": {
     "timeframe": "4H",
     "fee_round_trip_pct": 0.3,
@@ -10,8 +10,8 @@
     "drawdown_note": "Sequential closed-trade equity curve assuming 1% equity risk per 1R."
   },
   "counts": {
-    "total_signals": 4,
-    "pending": 0,
+    "total_signals": 5,
+    "pending": 1,
     "open": 2,
     "filled": 4,
     "unfilled": 0,
@@ -19,8 +19,8 @@
   },
   "by_track": {
     "LIVE_BUY_STAGED": {
-      "total_signals": 4,
-      "pending": 0,
+      "total_signals": 5,
+      "pending": 1,
       "open": 2,
       "filled": 4,
       "unfilled": 0,
@@ -79,8 +79,8 @@
         "sample_note_ar": "عينة غير كافية للحكم النهائي (1/30 صفقة مغلقة)"
       },
       "NO_SUPPLY": {
-        "total_signals": 0,
-        "pending": 0,
+        "total_signals": 1,
+        "pending": 1,
         "open": 0,
         "filled": 0,
         "unfilled": 0,
@@ -138,8 +138,8 @@
     },
     "by_gate": {
       "OPEN": {
-        "total_signals": 4,
-        "pending": 0,
+        "total_signals": 5,
+        "pending": 1,
         "open": 2,
         "filled": 4,
         "unfilled": 0,
@@ -197,8 +197,8 @@
         "sample_note_ar": "عينة غير كافية للحكم النهائي (1/30 صفقة مغلقة)"
       },
       "COUNTER_1D": {
-        "total_signals": 3,
-        "pending": 0,
+        "total_signals": 4,
+        "pending": 1,
         "open": 2,
         "filled": 3,
         "unfilled": 0,
@@ -218,8 +218,8 @@
     },
     "by_depth_coverage": {
       "COMPLETE_2PCT": {
-        "total_signals": 4,
-        "pending": 0,
+        "total_signals": 5,
+        "pending": 1,
         "open": 2,
         "filled": 4,
         "unfilled": 0,
