@@ -1,8 +1,8 @@
 {
   "schema_version": "1.0.0",
   "track": "NEAR_MISS_6OF7",
-  "updated_at_utc": "2027-01-01T20:09:05.479594+00:00",
-  "last_scan_candle_close_utc": "2027-01-01T20:00:00+00:00",
+  "updated_at_utc": "2027-01-02T00:09:06.188868+00:00",
+  "last_scan_candle_close_utc": "2027-01-02T00:00:00+00:00",
   "config": {
     "timeframe": "4H",
     "fee_round_trip_pct": 0.3,
@@ -61,8 +61,8 @@
       "status": "OPEN",
       "outcome": "NONE",
       "realized_r": 0.0,
-      "mfe_pct": 1.83,
-      "mae_pct": -0.15,
+      "mfe_pct": 2.29,
+      "mae_pct": -2.21,
       "closed_at_utc": null,
       "_sim": {
         "signal_id": "NEAR_MISS_6OF7|ETHUSDT|2027-01-01T08:00:00+00:00",
@@ -80,13 +80,13 @@
         "exit_split": "70/30",
         "status": "OPEN",
         "filled": true,
-        "filled_weight": 0.5,
+        "filled_weight": 1.0,
         "tranche1_filled": true,
         "tranche1_price": 1600.36,
-        "tranche2_filled": false,
-        "tranche2_price": null,
-        "avg_entry": 1600.36,
-        "bars_elapsed_since_signal": 3,
+        "tranche2_filled": true,
+        "tranche2_price": 1555.55,
+        "avg_entry": 1577.6368768437628,
+        "bars_elapsed_since_signal": 4,
         "fill_close_time_utc": "2027-01-01T12:00:00+00:00",
         "exit_close_time_utc": "",
         "exit_reason": "",
@@ -96,10 +96,10 @@
         "remaining_frac": 1.0,
         "same_bar_conflict": false,
         "conflict_count": 0,
-        "duration_bars": 3,
+        "duration_bars": 4,
         "r_multiple": 0.0,
         "net_return_pct": 0.0,
-        "last_evaluated_close_utc": "2027-01-01T20:00:00+00:00",
+        "last_evaluated_close_utc": "2027-01-02T00:00:00+00:00",
         "fee_round_trip": 0.003
       }
     }
