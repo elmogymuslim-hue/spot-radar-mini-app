@@ -1,0 +1,567 @@
+<!DOCTYPE html>
+<html lang="en" dir="ltr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#0B0E11" />
+  <meta
+    name="description"
+    content="Privacy Policy for CrypIQ (com.crypiq.spotradar) — Zero personal data collection, local device storage only, read-only public market data."
+  />
+  <title>CrypIQ — Privacy Policy</title>
+  <style>
+    :root {
+      --bg: #0B0E11;
+      --card: #161A1E;
+      --elevated: #1E2329;
+      --border: rgba(255, 255, 255, 0.08);
+      --gold: #F0B90B;
+      --gold-soft: rgba(240, 185, 11, 0.14);
+      --gold-border: rgba(240, 185, 11, 0.34);
+      --emerald: #0ECB81;
+      --emerald-soft: rgba(14, 203, 129, 0.14);
+      --emerald-border: rgba(14, 203, 129, 0.32);
+      --text: #EAECEF;
+      --muted: #848E9C;
+      --radius-card: 16px;
+      --radius-pill: 999px;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html, body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, "Noto Sans Arabic", sans-serif;
+      line-height: 1.65;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .container {
+      max-width: 760px;
+      margin: 0 auto;
+      padding: 20px 16px 48px;
+    }
+
+    /* Sticky Top Brand & Language Bar */
+    .topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding-bottom: 18px;
+      margin-bottom: 20px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .brand-name {
+      font-size: 1.25rem;
+      font-weight: 800;
+      letter-spacing: -0.02em;
+      color: var(--text);
+      direction: ltr;
+      unicode-bidi: isolate;
+    }
+
+    .brand-pkg {
+      display: block;
+      font-size: 0.72rem;
+      font-weight: 600;
+      color: var(--muted);
+      direction: ltr;
+      unicode-bidi: isolate;
+    }
+
+    .lang-toggle {
+      display: inline-flex;
+      align-items: center;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-pill);
+      padding: 3px;
+      gap: 2px;
+      direction: ltr;
+    }
+
+    .lang-btn {
+      appearance: none;
+      border: 0;
+      background: transparent;
+      color: var(--muted);
+      font-size: 0.78rem;
+      font-weight: 700;
+      padding: 6px 14px;
+      border-radius: var(--radius-pill);
+      cursor: pointer;
+      transition: background 0.15s ease, color 0.15s ease;
+    }
+
+    .lang-btn.active {
+      background: var(--gold);
+      color: #0B0E11;
+    }
+
+    /* Hero Header Card */
+    .hero {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-card);
+      padding: 20px;
+      margin-bottom: 16px;
+    }
+
+    .hero-badges {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-bottom: 12px;
+    }
+
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 0.75rem;
+      font-weight: 700;
+      padding: 4px 11px;
+      border-radius: var(--radius-pill);
+    }
+
+    .badge-emerald {
+      background: var(--emerald-soft);
+      border: 1px solid var(--emerald-border);
+      color: var(--emerald);
+    }
+
+    .badge-gold {
+      background: var(--gold-soft);
+      border: 1px solid var(--gold-border);
+      color: var(--gold);
+    }
+
+    h1 {
+      font-size: 1.55rem;
+      font-weight: 800;
+      line-height: 1.3;
+      margin-bottom: 8px;
+    }
+
+    .hero-sub {
+      color: var(--muted);
+      font-size: 0.94rem;
+    }
+
+    .meta-strip {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 14px;
+      margin-top: 14px;
+      padding-top: 12px;
+      border-top: 1px solid var(--border);
+      font-size: 0.82rem;
+      color: var(--muted);
+    }
+
+    .meta-strip strong {
+      color: var(--text);
+      font-weight: 700;
+    }
+
+    /* Policy Section Cards */
+    .section-card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-card);
+      padding: 18px 20px;
+      margin-bottom: 12px;
+    }
+
+    .section-card h2 {
+      font-size: 1.04rem;
+      font-weight: 700;
+      color: var(--text);
+      margin-bottom: 8px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .section-num {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 24px;
+      height: 24px;
+      border-radius: 7px;
+      background: var(--gold-soft);
+      color: var(--gold);
+      font-size: 0.78rem;
+      font-weight: 800;
+      flex-shrink: 0;
+      direction: ltr;
+    }
+
+    .section-card p {
+      color: #CBD1D9;
+      font-size: 0.92rem;
+      margin-bottom: 8px;
+    }
+
+    .section-card p:last-child {
+      margin-bottom: 0;
+    }
+
+    .section-card ul {
+      margin: 8px 0 4px;
+      padding-inline-start: 20px;
+      color: #CBD1D9;
+      font-size: 0.9rem;
+    }
+
+    .section-card li {
+      margin-bottom: 6px;
+    }
+
+    .section-card li:last-child {
+      margin-bottom: 0;
+    }
+
+    /* Financial Disclaimer Highlight */
+    .disclaimer-card {
+      background: var(--elevated);
+      border: 1px solid var(--gold-border);
+      border-radius: var(--radius-card);
+      padding: 18px 20px;
+      margin: 16px 0 12px;
+    }
+
+    .disclaimer-card h2 {
+      font-size: 1rem;
+      font-weight: 800;
+      color: var(--gold);
+      margin-bottom: 8px;
+    }
+
+    .disclaimer-card p {
+      color: var(--text);
+      font-size: 0.9rem;
+    }
+
+    /* Contact Card */
+    .contact-card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-card);
+      padding: 18px 20px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .contact-card h2 {
+      font-size: 1rem;
+      font-weight: 700;
+      margin-bottom: 4px;
+    }
+
+    .contact-card p {
+      color: var(--muted);
+      font-size: 0.88rem;
+    }
+
+    .contact-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      background: var(--gold);
+      color: #0B0E11;
+      text-decoration: none;
+      font-weight: 800;
+      font-size: 0.86rem;
+      padding: 10px 16px;
+      border-radius: 10px;
+      direction: ltr;
+    }
+
+    .contact-btn:hover {
+      opacity: 0.9;
+    }
+
+    .ltr-token {
+      direction: ltr;
+      unicode-bidi: isolate;
+      display: inline-block;
+    }
+
+    .footer {
+      text-align: center;
+      color: var(--muted);
+      font-size: 0.78rem;
+      margin-top: 24px;
+      padding-top: 14px;
+      border-top: 1px solid var(--border);
+    }
+
+    [data-lang-view] {
+      display: none;
+    }
+
+    [data-lang-view].active {
+      display: block;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <!-- Top Brand Header + EN | AR Toggle -->
+    <header class="topbar">
+      <div class="brand">
+        <svg width="34" height="34" viewBox="0 0 100 100" aria-hidden="true">
+          <rect x="0" y="0" width="100" height="100" rx="22" fill="#161A1E" />
+          <polygon
+            points="50,16.8 68.6,27.4 62.4,37.9 50,30.8 33.2,40.4 33.2,59.6 50,69.2 66.8,59.6 66.8,50.0 72.95,56.6 79.1,50.0 79.1,66.6 50,83.2 20.9,66.6 20.9,33.4"
+            fill="#F0B90B"
+          />
+          <polygon
+            points="72.95,29.8 79.1,40.0 72.95,50.2 66.8,40.0"
+            fill="#0ECB81"
+          />
+        </svg>
+        <div>
+          <span class="brand-name">CrypIQ</span>
+          <span class="brand-pkg">com.crypiq.spotradar</span>
+        </div>
+      </div>
+
+      <div class="lang-toggle" role="group" aria-label="Language switcher">
+        <button id="btn-en" class="lang-btn active" type="button" onclick="setLang('en')">EN</button>
+        <button id="btn-ar" class="lang-btn" type="button" onclick="setLang('ar')">AR</button>
+      </div>
+    </header>
+
+    <!-- ==================== ENGLISH VERSION (DEFAULT) ==================== -->
+    <main id="view-en" data-lang-view class="active" lang="en" dir="ltr">
+      <section class="hero">
+        <div class="hero-badges">
+          <span class="badge badge-emerald">Zero Personal Data Collected</span>
+          <span class="badge badge-gold">Read-Only Analytics</span>
+        </div>
+        <h1>Privacy Policy</h1>
+        <p class="hero-sub">
+          This Privacy Policy explains how <strong>CrypIQ</strong> (<span class="ltr-token">com.crypiq.spotradar</span>) handles information. We built CrypIQ with privacy by design: no user accounts, no tracking, and no exchange credentials.
+        </p>
+        <div class="meta-strip">
+          <span><strong>Application:</strong> CrypIQ (<span class="ltr-token">com.crypiq.spotradar</span>)</span>
+          <span><strong>Effective Date:</strong> January 2027</span>
+        </div>
+      </section>
+
+      <section class="section-card">
+        <h2><span class="section-num">1</span> Zero Personal Data Collection</h2>
+        <p>
+          CrypIQ does <strong>not</strong> require account registration, sign-in, email verification, or personal identification of any kind.
+        </p>
+        <p>
+          We do <strong>not</strong> collect, transmit, store on external servers, sell, rent, or share any personal, financial, location, device-identifier, or sensitive user data with third parties. CrypIQ contains no third-party advertising SDKs or behavioral tracking libraries.
+        </p>
+      </section>
+
+      <section class="section-card">
+        <h2><span class="section-num">2</span> No Exchange Account, API Key, or Wallet Access</h2>
+        <p>
+          CrypIQ operates strictly as a read-only market intelligence and risk-calculation companion.
+        </p>
+        <ul>
+          <li>CrypIQ <strong>never</strong> asks for exchange API keys, secret keys, account passwords, private keys, seed phrases, or Web3 wallet connections.</li>
+          <li>CrypIQ does <strong>not</strong> hold user funds, access exchange balances, or execute buy/sell orders on your behalf.</li>
+          <li>Optional external deep-links (such as opening a Spot pair in the official Binance app or website) simply hand off the public trading pair symbol directly to the destination app or browser.</li>
+        </ul>
+      </section>
+
+      <section class="section-card">
+        <h2><span class="section-num">3</span> Local On-Device Storage Only</h2>
+        <p>
+          To provide a smooth experience, CrypIQ stores your personal app settings strictly <strong>locally on your Android device</strong> (via on-device storage). These local preferences never leave your phone:
+        </p>
+        <ul>
+          <li>Display language (<span class="ltr-token">English / العربية</span>) and chart layer preferences.</li>
+          <li>Portfolio balance and risk-percentage parameters entered into the Risk Calculator.</li>
+          <li>Pinned watchlist favorites, recent coin searches, and local notification toggles.</li>
+          <li>Temporary cached snapshots for offline viewing.</li>
+        </ul>
+        <p>
+          <strong>Data Deletion:</strong> Because all preferences reside exclusively on your device, you can permanently erase them at any time by clearing the app's storage in Android Settings or uninstalling CrypIQ.
+        </p>
+      </section>
+
+      <section class="section-card">
+        <h2><span class="section-num">4</span> Public Market Data &amp; Local Notifications</h2>
+        <p>
+          CrypIQ fetches <strong>read-only public market data</strong> over encrypted <span class="ltr-token">HTTPS</span> connections, including public Spot candlestick (<span class="ltr-token">OHLCV</span>) history, live spot ticker prices, public <span class="ltr-token">±2%</span> orderbook depth, and published public radar/tracker snapshots. No user-identifying headers or authentication tokens are sent with these requests.
+        </p>
+        <p>
+          If you enable optional alerts, CrypIQ evaluates newly published public radar snapshots locally on your device using Android notifications without registering remote user profiles.
+        </p>
+      </section>
+
+      <section class="section-card">
+        <h2><span class="section-num">5</span> Children's Privacy &amp; Policy Updates</h2>
+        <p>
+          CrypIQ is intended for adult market analysis and is not directed at children under 13. Since no personal data is collected, we do not knowingly gather information from minors.
+        </p>
+        <p>
+          If we ever update this Privacy Policy, the revised version will be posted on this page with an updated Effective Date.
+        </p>
+      </section>
+
+      <section class="disclaimer-card">
+        <h2>Financial Disclaimer</h2>
+        <p>
+          CrypIQ is an analytical market-data and risk-calculation tool only. Nothing displayed in the app constitutes financial, investment, legal, or trading advice, nor a recommendation or guarantee of profit. Cryptocurrency Spot trading carries substantial risk, and you are solely responsible for your own trading decisions and capital management.
+        </p>
+      </section>
+
+      <section class="contact-card">
+        <div>
+          <h2>Developer Contact</h2>
+          <p>Questions about this Privacy Policy or CrypIQ? Contact us directly:</p>
+        </div>
+        <a class="contact-btn" href="mailto:crypiq.support@gmail.com">crypiq.support@gmail.com</a>
+      </section>
+
+      <footer class="footer">
+        CrypIQ (<span class="ltr-token">com.crypiq.spotradar</span>) · Effective Date: January 2027
+      </footer>
+    </main>
+
+    <!-- ==================== ARABIC VERSION (RTL) ==================== -->
+    <main id="view-ar" data-lang-view lang="ar" dir="rtl">
+      <section class="hero">
+        <div class="hero-badges">
+          <span class="badge badge-emerald">صفر جمع للبيانات الشخصية</span>
+          <span class="badge badge-gold">أداة تحليل للقراءة فقط</span>
+        </div>
+        <h1>سياسة الخصوصية</h1>
+        <p class="hero-sub">
+          توضّح سياسة الخصوصية هذه كيفية تعامل تطبيق <strong>CrypIQ</strong> (<span class="ltr-token">com.crypiq.spotradar</span>) مع البيانات. صُمّم التطبيق بمبدأ الخصوصية أولاً: بدون تسجيل حساب، بدون تتبع، وبدون أي مفاتيح أو صلاحيات لمنصات التداول.
+        </p>
+        <div class="meta-strip">
+          <span><strong>التطبيق:</strong> <span class="ltr-token">CrypIQ (com.crypiq.spotradar)</span></span>
+          <span><strong>تاريخ السريان:</strong> يناير 2027</span>
+        </div>
+      </section>
+
+      <section class="section-card">
+        <h2><span class="section-num">1</span> عدم جمع أي بيانات شخصية</h2>
+        <p>
+          لا يتطلب تطبيق <strong>CrypIQ</strong> إنشاء حساب، أو تسجيل دخول، أو بريد إلكتروني، أو أي بيانات تعريف شخصية من أي نوع.
+        </p>
+        <p>
+          نحن <strong>لا نجمع</strong> ولا نُخزّن على خوادم خارجية ولا نبيع ولا نشارك أي بيانات شخصية أو مالية أو بيانات موقع أو معرّفات جهاز مع أي طرف ثالث. كما يخلو التطبيق تماماً من مكتبات الإعلانات أو التتبع السلوكي.
+        </p>
+      </section>
+
+      <section class="section-card">
+        <h2><span class="section-num">2</span> عدم الوصول إلى حسابات المنصات أو المحافظ</h2>
+        <p>
+          يعمل تطبيق <strong>CrypIQ</strong> كأداة تحليل فني وحساب مخاطر <strong>للقراءة فقط</strong>:
+        </p>
+        <ul>
+          <li>لا يطلب التطبيق <strong>أبداً</strong> مفاتيح <span class="ltr-token">API</span> أو المفاتيح السرية أو كلمات المرور أو عبارات الاسترداد (<span class="ltr-token">Seed Phrases</span>) أو ربط أي محفظة رقمية.</li>
+          <li>لا يحتفظ التطبيق بأي أموال ولا يطّلع على أرصدة حسابك في المنصات ولا ينفّذ أي أوامر بيع أو شراء نيابةً عنك.</li>
+          <li>روابط الفتح الخارجي الاختيارية (مثل فتح زوج التداول في تطبيق أو موقع <span class="ltr-token">Binance</span>) تقتصر فقط على تمرير رمز الزوج العام إلى التطبيق أو المتصفح.</li>
+        </ul>
+      </section>
+
+      <section class="section-card">
+        <h2><span class="section-num">3</span> التخزين المحلي على جهازك فقط</h2>
+        <p>
+          لتقديم تجربة سلسة، يحفظ التطبيق تفضيلاتك وإعداداتك <strong>محلياً على جهازك فقط</strong> ولا تغادر هذه البيانات هاتفك مطلقاً:
+        </p>
+        <ul>
+          <li>اختيار اللغة (<span class="ltr-token">العربية / English</span>) وتفضيلات طبقات الشارت.</li>
+          <li>رصيد المحفظة الافتراضي ونسب المخاطرة التي تُدخلها في حاسبة المخاطرة.</li>
+          <li>قائمة العملات المفضّلة، آخر عمليات البحث، وخيارات التنبيهات المحلية.</li>
+          <li>نسخة مؤقتة لبيانات الرادار لعرضها عند انقطاع الاتصال.</li>
+        </ul>
+        <p>
+          <strong>حذف البيانات:</strong> نظراً لأن كافة الإعدادات محفوظة على جهازك فقط، يمكنك مسحها نهائياً في أي وقت عبر مسح بيانات التطبيق من إعدادات أندرويد أو عبر إلغاء تثبيت <strong>CrypIQ</strong>.
+        </p>
+      </section>
+
+      <section class="section-card">
+        <h2><span class="section-num">4</span> بيانات السوق العامة والتنبيهات المحلية</h2>
+        <p>
+          يجلب التطبيق <strong>بيانات سوق عامة للقراءة فقط</strong> عبر اتصالات <span class="ltr-token">HTTPS</span> مشفّرة (مثل الشموع اليابانية والأسعار الحية وعمق دفتر الأوامر <span class="ltr-token">±2%</span> ولقطات الرادار المنشورة للعامة)، دون إرسال أي بيانات أو رموز تعرّف هوية المستخدم.
+        </p>
+        <p>
+          عند تفعيل التنبيهات الاختيارية، يفحص التطبيق تحديثات الرادار العامة محلياً على جهازك لعرض إشعارات أندرويد دون إنشاء ملفات مستخدمين على خوادم خارجية.
+        </p>
+      </section>
+
+      <section class="section-card">
+        <h2><span class="section-num">5</span> خصوصية الأطفال وتحديثات السياسة</h2>
+        <p>
+          تطبيق <strong>CrypIQ</strong> موجّه للبالغين لأغراض التحليل الفني وليس موجّهاً للأطفال دون سن 13 عاماً، ولا يجمع أي بيانات من القاصرين.
+        </p>
+        <p>
+          في حال تحديث هذه السياسة مستقبلاً، ستُنشر النسخة المحدّثة مباشرة على هذه الصفحة مع تحديث تاريخ السريان.
+        </p>
+      </section>
+
+      <section class="disclaimer-card">
+        <h2>إخلاء مسؤولية مالية</h2>
+        <p>
+          تطبيق <strong>CrypIQ</strong> هو أداة تحليلية لعرض بيانات السوق وحساب المخاطر فقط، ولا يُعدّ أي محتوى فيه نصيحة مالية أو استثمارية أو توصية تداول أو ضماناً للربح. ينطوي تداول الأصول الرقمية في السوق الفوري على مخاطر مرتفعة، وأنت وحدك المسؤول عن قراراتك المالية وإدارة رأس مالك.
+        </p>
+      </section>
+
+      <section class="contact-card">
+        <div>
+          <h2>التواصل مع المطوّر</h2>
+          <p>لأي استفسار بخصوص سياسة الخصوصية أو تطبيق CrypIQ، تواصل معنا عبر البريد:</p>
+        </div>
+        <a class="contact-btn" href="mailto:crypiq.support@gmail.com">crypiq.support@gmail.com</a>
+      </section>
+
+      <footer class="footer">
+        <span class="ltr-token">CrypIQ (com.crypiq.spotradar)</span> · تاريخ السريان: يناير 2027
+      </footer>
+    </main>
+  </div>
+
+  <script>
+    function setLang(lang) {
+      var isAr = lang === "ar";
+      document.documentElement.lang = isAr ? "ar" : "en";
+      document.documentElement.dir = isAr ? "rtl" : "ltr";
+      document.title = isAr ? "CrypIQ — سياسة الخصوصية" : "CrypIQ — Privacy Policy";
+      document.getElementById("view-en").classList.toggle("active", !isAr);
+      document.getElementById("view-ar").classList.toggle("active", isAr);
+      document.getElementById("btn-en").classList.toggle("active", !isAr);
+      document.getElementById("btn-ar").classList.toggle("active", isAr);
+    }
+
+    (function initLang() {
+      try {
+        var params = new URLSearchParams(window.location.search);
+        if (params.get("lang") === "ar") {
+          setLang("ar");
+        }
+      } catch (e) {}
+    })();
+  </script>
+</body>
+</html>
