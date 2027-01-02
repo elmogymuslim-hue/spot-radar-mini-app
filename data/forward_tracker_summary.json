@@ -1,6 +1,6 @@
 {
   "schema_version": "1.0.0",
-  "updated_at_utc": "2027-01-02T04:09:08.756964+00:00",
+  "updated_at_utc": "2027-01-02T08:09:08.908361+00:00",
   "config": {
     "timeframe": "4H",
     "fee_round_trip_pct": 0.3,
@@ -12,30 +12,30 @@
   "counts": {
     "total_signals": 5,
     "pending": 0,
-    "open": 1,
+    "open": 0,
     "filled": 5,
     "unfilled": 0,
-    "closed": 4
+    "closed": 5
   },
   "by_track": {
     "LIVE_BUY_STAGED": {
       "total_signals": 5,
       "pending": 0,
-      "open": 1,
+      "open": 0,
       "filled": 5,
       "unfilled": 0,
-      "closed": 4,
-      "win_rate_pct": 25.0,
-      "expectancy_r": -0.601,
-      "total_r": -2.4,
-      "profit_factor": 0.07,
+      "closed": 5,
+      "win_rate_pct": 20.0,
+      "expectancy_r": -0.681,
+      "total_r": -3.4,
+      "profit_factor": 0.05,
       "profit_factor_infinite": false,
-      "max_dd_r": 2.59,
-      "max_dd_pct": 2.57,
-      "avg_duration_hours": 28.0,
+      "max_dd_r": 3.59,
+      "max_dd_pct": 3.54,
+      "avg_duration_hours": 24.8,
       "conflicts": 0,
       "small_sample_warning": true,
-      "sample_note_ar": "عينة غير كافية للحكم النهائي (4/30 صفقة مغلقة)"
+      "sample_note_ar": "عينة غير كافية للحكم النهائي (5/30 صفقة مغلقة)"
     },
     "SHADOW_RR_170_199": {
       "total_signals": 0,
@@ -81,21 +81,21 @@
       "NO_SUPPLY": {
         "total_signals": 1,
         "pending": 0,
-        "open": 1,
+        "open": 0,
         "filled": 1,
         "unfilled": 0,
-        "closed": 0,
-        "win_rate_pct": null,
-        "expectancy_r": null,
-        "total_r": 0.0,
-        "profit_factor": null,
+        "closed": 1,
+        "win_rate_pct": 0.0,
+        "expectancy_r": -1.0,
+        "total_r": -1.0,
+        "profit_factor": 0.0,
         "profit_factor_infinite": false,
-        "max_dd_r": 0.0,
-        "max_dd_pct": 0.0,
-        "avg_duration_hours": null,
+        "max_dd_r": 1.0,
+        "max_dd_pct": 1.0,
+        "avg_duration_hours": 12.0,
         "conflicts": 0,
         "small_sample_warning": true,
-        "sample_note_ar": "عينة غير كافية للحكم النهائي (0/30 صفقة مغلقة)"
+        "sample_note_ar": "عينة غير كافية للحكم النهائي (1/30 صفقة مغلقة)"
       },
       "SPRING": {
         "total_signals": 2,
@@ -140,21 +140,21 @@
       "OPEN": {
         "total_signals": 5,
         "pending": 0,
-        "open": 1,
+        "open": 0,
         "filled": 5,
         "unfilled": 0,
-        "closed": 4,
-        "win_rate_pct": 25.0,
-        "expectancy_r": -0.601,
-        "total_r": -2.4,
-        "profit_factor": 0.07,
+        "closed": 5,
+        "win_rate_pct": 20.0,
+        "expectancy_r": -0.681,
+        "total_r": -3.4,
+        "profit_factor": 0.05,
         "profit_factor_infinite": false,
-        "max_dd_r": 2.59,
-        "max_dd_pct": 2.57,
-        "avg_duration_hours": 28.0,
+        "max_dd_r": 3.59,
+        "max_dd_pct": 3.54,
+        "avg_duration_hours": 24.8,
         "conflicts": 0,
         "small_sample_warning": true,
-        "sample_note_ar": "عينة غير كافية للحكم النهائي (4/30 صفقة مغلقة)"
+        "sample_note_ar": "عينة غير كافية للحكم النهائي (5/30 صفقة مغلقة)"
       },
       "SELECTIVE": {
         "total_signals": 0,
@@ -199,29 +199,8 @@
       "COUNTER_1D": {
         "total_signals": 4,
         "pending": 0,
-        "open": 1,
+        "open": 0,
         "filled": 4,
-        "unfilled": 0,
-        "closed": 3,
-        "win_rate_pct": 33.3,
-        "expectancy_r": -0.468,
-        "total_r": -1.4,
-        "profit_factor": 0.12,
-        "profit_factor_infinite": false,
-        "max_dd_r": 1.59,
-        "max_dd_pct": 1.59,
-        "avg_duration_hours": 25.3,
-        "conflicts": 0,
-        "small_sample_warning": true,
-        "sample_note_ar": "عينة غير كافية للحكم النهائي (3/30 صفقة مغلقة)"
-      }
-    },
-    "by_depth_coverage": {
-      "COMPLETE_2PCT": {
-        "total_signals": 5,
-        "pending": 0,
-        "open": 1,
-        "filled": 5,
         "unfilled": 0,
         "closed": 4,
         "win_rate_pct": 25.0,
@@ -231,10 +210,31 @@
         "profit_factor_infinite": false,
         "max_dd_r": 2.59,
         "max_dd_pct": 2.57,
-        "avg_duration_hours": 28.0,
+        "avg_duration_hours": 22.0,
         "conflicts": 0,
         "small_sample_warning": true,
         "sample_note_ar": "عينة غير كافية للحكم النهائي (4/30 صفقة مغلقة)"
+      }
+    },
+    "by_depth_coverage": {
+      "COMPLETE_2PCT": {
+        "total_signals": 5,
+        "pending": 0,
+        "open": 0,
+        "filled": 5,
+        "unfilled": 0,
+        "closed": 5,
+        "win_rate_pct": 20.0,
+        "expectancy_r": -0.681,
+        "total_r": -3.4,
+        "profit_factor": 0.05,
+        "profit_factor_infinite": false,
+        "max_dd_r": 3.59,
+        "max_dd_pct": 3.54,
+        "avg_duration_hours": 24.8,
+        "conflicts": 0,
+        "small_sample_warning": true,
+        "sample_note_ar": "عينة غير كافية للحكم النهائي (5/30 صفقة مغلقة)"
       },
       "INCOMPLETE_2PCT": {
         "total_signals": 0,
